@@ -65,6 +65,21 @@ C'est la voie recommandée : le fichier `render.yaml` du dépôt décrit le serv
 
 L'URL publique est de la forme `https://abr-streaming-qoe.onrender.com`.
 
+### Option A2 : Blueprint « optimal » (`render.starter.yaml`)
+
+Pour la démonstration, on peut partir directement de la configuration recommandée :
+
+1. **New +** → **Blueprint** → même dépôt.
+2. Dans le champ **Blueprint Path**, indiquer `render.starter.yaml`.
+3. Renseigner `ADMIN_PASSWORD`.
+4. **Apply**.
+
+Ce blueprint applique d'un seul coup : plan **Starter** (pas d'endormissement),
+disque persistant `/data` (2 Go), `CONTENT_DIR=/data/content`,
+`DATA_DIR=/data/db`, `TRANSCODE_MAX_HEIGHT=720`, `TRANSCODE_PRESET=veryfast` et
+`MAX_UPLOAD_MB=95`. Le collecteur copie automatiquement la démo embarquée sur le
+disque au premier démarrage (§ 5). Coût indicatif : ~7,25 $/mois.
+
 ## 3. Déploiement — option B : Web Service manuel
 
 Si le Blueprint n'est pas utilisé :
@@ -94,10 +109,11 @@ Si le Blueprint n'est pas utilisé :
 | `TRANSCODE_PRESET` | `veryfast` | preset x264 — `ultrafast` sur le plan gratuit |
 | `CLIENT_DIST` | `client/dist` | build PWA (ne pas modifier dans l'image) |
 
-`render.yaml` fixe déjà `TRANSCODE_MAX_HEIGHT=720` et
-`TRANSCODE_PRESET=ultrafast` pour le plan gratuit. Sur un plan Starter,
-remettre `1080` / `veryfast` pour retrouver la ladder complète
-(`collector/transcode.mjs`).
+`render.yaml` fixe `TRANSCODE_MAX_HEIGHT=720` et `TRANSCODE_PRESET=ultrafast`
+(plan gratuit : 512 Mo / 0,1 CPU). `render.starter.yaml` garde **720** mais passe
+en `veryfast` (0,5 CPU disponible). La ladder complète (1080p) nécessite un plan
+**Standard** (1 Go+) : fixer alors `TRANSCODE_MAX_HEIGHT=1080`. Voir
+`collector/transcode.mjs`.
 
 `ADMIN_PASSWORD` non définie → mot de passe « admin » avec un avertissement dans
 les logs : à proscrire sur une URL publique.
@@ -126,8 +142,10 @@ Au premier démarrage avec un `CONTENT_DIR` personnalisé, le collecteur **copie
 la démo embarquée** de l'image vers le disque (`server.mjs`, § « démo copiée »),
 puis les uploads et la base vivent dans `/data`.
 
-Le bloc correspondant est déjà écrit (commenté) dans `render.yaml` : il suffit
-de le décommenter et de passer `plan: starter`.
+Le bloc correspondant est déjà écrit (commenté) dans `render.yaml` (il suffit
+de le décommenter et de passer `plan: starter`). Mieux : le fichier
+**`render.starter.yaml`** applique directement toute cette configuration en un
+seul Blueprint (§ 2, option A2).
 
 > Ordre de grandeur : chaque vidéo transcodée occupe **2 à 6 fois** la taille du
 > MP4 source (5 rendus + audio). Prévoir le disque en conséquence.
@@ -156,7 +174,7 @@ pas transférées automatiquement vers Render.
 |---|---|
 | URL toujours chaude (pas de réveil ~30-60 s) | Plan **Starter** : les services payants ne s'endorment pas |
 | Uploads et SQLite conservés | Disque `/data` + `CONTENT_DIR=/data/content`, `DATA_DIR=/data/db` |
-| Transcodage sans OOM | `TRANSCODE_MAX_HEIGHT=720`, `TRANSCODE_PRESET=ultrafast` (ou worker séparé, cf. `AMELIORATIONS.md`) |
+| Transcodage sans OOM | `TRANSCODE_MAX_HEIGHT=720` ; `ultrafast` sur Free, `veryfast` sur Starter (1080p seulement sur Standard, cf. `AMELIORATIONS.md`) |
 | Bande passante/latence maîtrisées | Laisser le proxy Render faire le TLS/h2 ; ne pas ajouter nginx dans l'image |
 | Diagnostic | `/api/health` + onglet **Logs** ; redéploiement = rollback en un clic |
 | Mesures ABR reproductibles | Banc local `npm run bench` (CDP) puis `npm run analyze` — voir `scripts/bench/README.md` ; le même harnais accepte `BASE_URL=https://SERVICE.onrender.com` pour une mesure bout en bout |

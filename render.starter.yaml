@@ -1,0 +1,42 @@
+# =============================================================================
+# Render Blueprint — configuration « optimale » (plan Starter + disque persistant)
+# -----------------------------------------------------------------------------
+# Dans Render : New → Blueprint → sélectionner le dépôt → champ « Blueprint Path »
+# = render.starter.yaml (au lieu de render.yaml, qui reste la version gratuite).
+#
+# Différences avec render.yaml :
+#   • plan Starter : le service ne s'endort pas après 15 min d'inactivité ;
+#   • disque /data : SQLite + uploads + vidéos transcodées survivent au redeploy ;
+#   • veryfast : 0,5 CPU disponible, l'encodage est plus rapide qu'en ultrafast.
+#
+# La hauteur reste bornée à 720p : le plan Starter a 512 Mo de RAM, un x264
+# 1080p × 5 rendus simultanés peut déclencher un OOM. Pour la ladder complète,
+# passer au plan Standard (1 Go+) puis fixer TRANSCODE_MAX_HEIGHT=1080.
+# =============================================================================
+services:
+  - type: web
+    name: abr-streaming-qoe
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Valeur secrète saisie dans l'interface Render (jamais versionnée).
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Le proxy d'edge Render limite les corps de requête à ~100 Mo.
+      - key: MAX_UPLOAD_MB
+        value: "95"
+      # Contenu et base sur le disque persistant monté ci-dessous.
+      - key: CONTENT_DIR
+        value: /data/content
+      - key: DATA_DIR
+        value: /data/db
+      - key: TRANSCODE_MAX_HEIGHT
+        value: "720"
+      - key: TRANSCODE_PRESET
+        value: "veryfast"
+    disk:
+      name: abr-data
+      mountPath: /data
+      sizeGB: 2

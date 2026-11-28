@@ -73,10 +73,13 @@ le collecteur (`/api`, `/app`, `/content`). Le TLS et HTTP/2 sont terminés par
 l'edge Render ; **HTTP/3 n'est pas exposé** (les mesures h3 se font avec la
 stack nginx locale/Oracle).
 
-Variables à définir : `ADMIN_PASSWORD` (obligatoire) et `MAX_UPLOAD_MB=95`
-(limite du proxy d'edge). Le plan gratuit n'a **pas de disque persistant** :
-uploads et SQLite sont éphémères ; voir `DEPLOY-RENDER.md` § 5 pour le disque
-et les variables `CONTENT_DIR=/data/content`, `DATA_DIR=/data/db`.
+Deux blueprints sont fournis : `render.yaml` (plan gratuit, rapide à valider) et
+`render.starter.yaml` (**configuration recommandée** : Starter toujours chaud,
+disque `/data` persistant pour SQLite et uploads, `CONTENT_DIR=/data/content`,
+`DATA_DIR=/data/db`). Variables à définir dans les deux cas : `ADMIN_PASSWORD`
+(obligatoire) et `MAX_UPLOAD_MB=95` (limite du proxy d'edge). Le plan gratuit
+n'a **pas de disque persistant** : uploads et SQLite sont éphémères. Voir
+`DEPLOY-RENDER.md` §§ 2 et 5.
 
 Alternative « VM complète » (HTTP/3 réel, nginx h1/h2/h3) : **`DEPLOY.md`**
 (Oracle Cloud Free Tier, systemd, Let's Encrypt). Les visiteurs ouvrent le
