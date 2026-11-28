@@ -47,6 +47,12 @@ pas facturé à l'exécution.
    `node_modules/`, `*.md`) ne grossissent pas l'image : le contenu de démo est
    régénéré et la base SQLite est créée au démarrage.
 
+   **Si Git Credential Manager échoue** (« `/dev/tty: No such device` », fenêtre
+   annulée), utiliser `.\scripts\push-github.ps1` depuis PowerShell : le script
+   demande un token d'accès personnel en saisie masquée (permission *Contents:
+   Read and write* sur le dépôt) et pousse sans ouvrir de dialogue. Le token
+   n'est ni affiché ni enregistré.
+
 ---
 
 ## 2. Déploiement — option A : Blueprint (`render.yaml`)
