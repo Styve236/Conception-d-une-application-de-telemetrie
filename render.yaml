@@ -1,0 +1,42 @@
+# =============================================================================
+# Render Blueprint — déploiement en un clic (cf. DEPLOY-RENDER.md).
+# Dans Render : New → Blueprint → pointer ce dépôt → Render lit ce fichier.
+# =============================================================================
+services:
+  - type: web
+    name: abr-streaming-qoe
+    runtime: docker
+    plan: free                 # 512 Mo / 0,1 CPU ; s'endort après 15 min d'inactivité
+    healthCheckPath: /api/health
+    autoDeploy: true           # redéploie à chaque push sur la branche
+    envVars:
+      # Mot de passe administrateur : saisi au moment du déploiement
+      # (Render le stocke chiffré, jamais dans le dépôt).
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Le proxy d'edge Render limite les corps de requête (~100 Mo) →
+      # on refuse proprement côté serveur avant l'upload complet.
+      - key: MAX_UPLOAD_MB
+        value: "95"
+      # Plan gratuit (512 Mo / 0,1 CPU) : on borne l'encodeur pour eviter
+      # qu'un upload 1080p ne tue le service (OOM). Sur un plan Starter,
+      # remettre 1080 / veryfast pour retrouver toute la ladder.
+      - key: TRANSCODE_MAX_HEIGHT
+        value: "720"
+      - key: TRANSCODE_PRESET
+        value: "ultrafast"
+    # ---------------------------------------------------------------------------
+    # Disque persistant (plan Starter ou supérieur, ~0,25 $/Go/mois) :
+    # sans lui, les uploads et la base SQLite sont éphémères ( perdus au
+    # redéploiement). Décommenter le bloc et les deux variables ci-dessous ;
+    # le collecteur y copie la démo automatiquement au premier démarrage.
+    # ---------------------------------------------------------------------------
+    # disk:
+    #   name: abr-data
+    #   mountPath: /data
+    #   sizeGB: 2
+    # ...et ajouter dans envVars :
+    #   - key: CONTENT_DIR
+    #     value: /data/content
+    #   - key: DATA_DIR
+    #     value: /data/db

@@ -1,0 +1,26 @@
+{
+  "name": "abr-streaming-qoe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Client de streaming vidéo adaptatif (ABR) en PWA + télémétrie QoE — projet académique (protocoles réseau, MSE, MPEG-DASH, CMCD, ITU-T P.1203)",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "content": "node scripts/generate-content.mjs",
+    "check:content": "node scripts/check-content.mjs",
+    "certs": "node scripts/gen-certs.mjs",
+    "dev": "node scripts/dev.mjs",
+    "build:client": "npm --prefix client run build",
+    "stack:up": "docker compose -f nginx/docker-compose.yml up -d --build",
+    "stack:down": "docker compose -f nginx/docker-compose.yml down",
+    "stack:prod": "docker compose -f nginx/docker-compose.prod.yml up -d --build",
+    "stack:prod:down": "docker compose -f nginx/docker-compose.prod.yml down",
+    "bench": "node scripts/bench/run-scenarios.mjs",
+    "analyze": "node scripts/bench/analyze.mjs",
+    "serve": "node scripts/serve.mjs",
+    "traffic": "node scripts/tail-traffic.mjs"
+  },
+  "devDependencies": {
+    "selfsigned": "^2.4.1"
+  }
+}

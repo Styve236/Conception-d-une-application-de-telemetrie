@@ -1,0 +1,48 @@
+/* ==========================================================================
+   styles/dashboard.css — styles propres au TABLEAU DE BORD.
+   Bootstrap et Bootstrap Icons sont importés dans src/dashboard/main.ts ;
+   ce fichier ne contient QUE les compléments. Aucun style inline dans le HTML.
+   ========================================================================== */
+
+/* --- Score QoE mis en avant ---------------------------------------------------- */
+.qoe-value {
+  font-size: 2.2rem;
+  line-height: 1.1;
+  font-family: var(--bs-font-monospace);
+  color: var(--bs-info);
+}
+
+/* --- Métriques de session (grille de mini-cartes) ------------------------------- */
+.metric-k {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--bs-secondary-color);
+}
+.metric-v {
+  font-size: 1.05rem;
+  font-family: var(--bs-font-monospace);
+  color: var(--bs-info);
+}
+
+/* --- Tableau des sessions ------------------------------------------------------- */
+#sessions-table {
+  font-size: 0.78rem;
+}
+#sessions-table tbody tr {
+  cursor: pointer;
+}
+
+/* --- Journal des événements SSE --------------------------------------------------- */
+.events-scroll {
+  max-height: 15rem;
+  overflow-y: auto;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+/* --- Graphiques (canvas) ------------------------------------------------------------ */
+canvas.chart-canvas {
+  max-height: 13rem;
+}

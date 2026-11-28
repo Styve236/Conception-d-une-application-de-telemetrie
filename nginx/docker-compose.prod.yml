@@ -1,0 +1,22 @@
+ # Stack PRODUCTION — ports standard 80/443, certificat Let's Encrypt (ou
+# auto-signé) dans certs/fullchain.pem + certs/privkey.pem (cf. DEPLOY.md).
+# Utilisation sur la VM : `docker compose -f docker-compose.prod.yml up -d`.
+services:
+  media:
+    image: nginx:1.27
+    container_name: abr-nginx-prod
+    ports:
+      - "80:80"        # HTTP/1.1 (TCP)
+      - "443:443"      # HTTP/2 (TCP + TLS 1.3)
+      - "443:443/udp"  # HTTP/3 (QUIC — RFC 9000)
+    volumes:
+      - ./nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - ./cors.inc:/etc/nginx/cors.inc:ro
+      - ./locations.inc:/etc/nginx/locations.inc:ro
+      - ./certs:/etc/nginx/certs:ro
+      - ../content:/usr/share/nginx/html/content:ro
+      - ../client/dist:/usr/share/nginx/html/app:ro
+    extra_hosts:
+      # Permet au conteneur d'atteindre le collecteur Node qui tourne sur l'hôte.
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

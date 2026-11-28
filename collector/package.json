@@ -1,0 +1,14 @@
+{
+  "name": "abr-collector",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Collecteur de télémétrie QoE — API REST + SSE + SQLite (node:sqlite)",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "multer": "^2.5.0"
+  }
+}

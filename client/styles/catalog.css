@@ -1,0 +1,25 @@
+/* ==========================================================================
+   styles/catalog.css — styles propres au CATALOGUE de vidéos.
+   Bootstrap et Bootstrap Icons sont importés dans src/catalog.ts ;
+   ce fichier ne contient QUE les compléments. Aucun style inline dans le HTML.
+   ========================================================================== */
+
+/* --- Cartes vidéo : poster 16:9 homogène quelle que soit la source ------------ */
+.video-poster {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  object-fit: cover;
+  background-color: var(--bs-black);
+}
+
+.video-poster-empty {
+  color: var(--bs-secondary-color);
+  font-size: 2.5rem;
+}
+
+.video-card .card-title {
+  /* Titre tronqué sur une ligne avec ellipse : grille régulière. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

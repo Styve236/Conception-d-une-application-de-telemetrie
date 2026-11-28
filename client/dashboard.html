@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tableau de bord QoE — télémétrie streaming</title>
+  <link rel="manifest" href="/app/manifest.webmanifest" />
+  <link rel="icon" href="/app/icon.svg" type="image/svg+xml" />
+</head>
+<body data-bs-theme="dark">
+
+  <nav class="navbar navbar-expand-lg bg-body-tertiary border-bottom">
+    <div class="container-fluid">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="/app/dashboard.html">
+        <i class="bi bi-speedometer2 fs-4"></i>
+        <span>Tableau de bord QoE</span>
+      </a>
+      <div class="navbar-text d-flex flex-wrap gap-2 small">
+        <span class="badge text-bg-secondary" id="sse-status">SSE : —</span>
+        <a class="small" href="/app/"><i class="bi bi-arrow-left"></i> catalogue</a>
+        <a class="small" href="/app/admin.html"><i class="bi bi-person-gear"></i> administration</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container-fluid py-3">
+    <div class="row g-3">
+
+      <!-- ================= Colonne latérale : sessions ================= -->
+      <div class="col-xl-4">
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-list-ul"></i> Sessions
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-sm table-hover mb-0" id="sessions-table">
+                <thead>
+                  <tr><th>Heure</th><th>Algo</th><th>Vidéo</th><th>Scénario</th><th>QoE</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-clipboard-data"></i> Résumé de la session
+          </div>
+          <div class="card-body">
+            <div id="session-metrics" class="row g-2">
+              <p class="text-secondary small mb-0">Sélectionne une session…</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= Colonne principale : graphiques ================ -->
+      <div class="col-xl-8">
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-star-half"></i> QoE (modèle linéaire Yin et al., 0–5)
+          </div>
+          <div class="card-body">
+            <span class="qoe-value" id="qoe-main">—</span>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-graph-up-arrow"></i> Débit joué / débit réseau (kbps)
+          </div>
+          <div class="card-body">
+            <canvas id="chart-bitrate" class="chart-canvas"></canvas>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-bar-chart-steps"></i> Niveau de buffer (s) + rebufferings
+          </div>
+          <div class="card-body">
+            <canvas id="chart-buffer" class="chart-canvas"></canvas>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-broadcast"></i> Événements (SSE temps réel)
+          </div>
+          <div class="card-body p-0">
+            <div id="events" class="events-scroll"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="container-fluid py-2 border-top small text-secondary">
+    <i class="bi bi-database"></i>
+    Données du collecteur (SQLite) via REST + SSE —
+    export CSV : <a href="/api/v1/export/summary.csv">résumés agrégés</a>.
+  </footer>
+
+  <script type="module" src="/src/dashboard/main.ts"></script>
+</body>
+</html>

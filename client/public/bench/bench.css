@@ -1,0 +1,38 @@
+/* Styles du banc d'essai (fichier separe : aucun CSS inline dans le HTML). */
+body {
+  margin: 0;
+  background: #12151b;
+  color: #e8eaed;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+h1 { font-size: 1.4rem; }
+
+video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+button {
+  margin-top: 1rem;
+  padding: .5rem 1rem;
+  color: #fff;
+  background: #2b6cb0;
+  border: 0;
+  border-radius: .25rem;
+  cursor: pointer;
+}
+
+pre {
+  white-space: pre-wrap;
+  color: #9aa4b2;
+  max-height: 12rem;
+  overflow: auto;
+}

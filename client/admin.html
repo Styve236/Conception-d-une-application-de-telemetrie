@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Administration — Streaming adaptatif &amp; QoE</title>
+  <link rel="manifest" href="/app/manifest.webmanifest" />
+  <link rel="icon" href="/app/icon.svg" type="image/svg+xml" />
+</head>
+<body data-bs-theme="dark">
+
+  <nav class="navbar navbar-expand-lg bg-body-tertiary border-bottom">
+    <div class="container-fluid">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="/app/">
+        <i class="bi bi-person-gear fs-4"></i>
+        <span>Administration — streaming ABR</span>
+      </a>
+      <div class="navbar-text d-flex flex-wrap gap-2 small">
+        <a class="small" href="/app/"><i class="bi bi-arrow-left"></i> catalogue</a>
+        <a class="small" href="/app/dashboard.html"><i class="bi bi-speedometer2"></i> tableau de bord</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container py-4">
+
+    <!-- ==================== Vue : connexion ================================= -->
+    <div class="row justify-content-center" id="view-login">
+      <div class="col-12 col-md-6 col-lg-4">
+        <div class="card">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-shield-lock"></i> Connexion administrateur
+          </div>
+          <div class="card-body">
+            <p class="text-secondary small">
+              L'ajout de vidéos, la suppression et l'analyse de télémétrie
+              (tableau de bord QoE) sont réservés à l'administrateur.
+            </p>
+            <form id="form-login">
+              <div class="mb-3">
+                <label class="form-label" for="admin-password">Mot de passe</label>
+                <input type="password" class="form-control" id="admin-password"
+                       autocomplete="current-password" required />
+                <div class="form-text">Défini par la variable <code>ADMIN_PASSWORD</code> du collecteur.</div>
+              </div>
+              <button type="submit" class="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-1">
+                <i class="bi bi-box-arrow-in-right"></i> Se connecter
+              </button>
+              <div class="alert alert-danger mt-3 mb-0 d-none" id="login-error"></div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== Vue : gestion =================================== -->
+    <div id="view-admin" class="d-none">
+
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+        <h1 class="h3 mb-0"><i class="bi bi-collection-play"></i> Gestion des vidéos</h1>
+        <button type="button" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1" id="btn-logout">
+          <i class="bi bi-box-arrow-right"></i> Se déconnecter
+        </button>
+      </div>
+
+      <div class="card mb-4">
+        <div class="card-header d-flex align-items-center gap-2">
+          <i class="bi bi-cloud-arrow-up"></i> Ajouter une vidéo (MP4 → DASH automatique)
+        </div>
+        <div class="card-body">
+          <form id="form-upload" class="row g-3 align-items-end">
+            <div class="col-12 col-md">
+              <label class="form-label" for="upload-file">Fichier vidéo (MP4)</label>
+              <input type="file" class="form-control" id="upload-file" accept="video/mp4,video/*" required />
+              <div class="form-text" id="upload-limit">—</div>
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label" for="upload-title">Titre affiché</label>
+              <input type="text" class="form-control" id="upload-title" maxlength="120"
+                     placeholder="Ex. Présentation du protocole QUIC" />
+            </div>
+            <div class="col-12 col-md-auto">
+              <button type="submit" class="btn btn-primary w-100 d-flex align-items-center justify-content-center gap-1" id="btn-upload">
+                <i class="bi bi-hdd-network"></i> Transcoder en DASH
+              </button>
+            </div>
+          </form>
+          <div class="progress progress-thin mt-3 d-none" id="upload-progress-wrap">
+            <div class="progress-bar" id="upload-progress" role="progressbar" style="width: 0%"></div>
+          </div>
+          <p class="small text-secondary mb-0 mt-2" id="upload-status"></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header d-flex align-items-center gap-2">
+          <i class="bi bi-list-ul"></i> Vidéos du serveur
+          <span class="badge text-bg-secondary ms-auto" id="admin-video-count">0</span>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-sm table-hover mb-0 align-middle">
+              <thead>
+                <tr>
+                  <th>Titre</th>
+                  <th>Statut</th>
+                  <th>Durée</th>
+                  <th>Rendus DASH</th>
+                  <th>Taille</th>
+                  <th>Ajoutée</th>
+                  <th class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="videos-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <footer class="container-fluid py-2 border-top small text-secondary">
+    <i class="bi bi-mortarboard"></i>
+    Projet académique — le transcodage utilise FFmpeg (x264, échelle 240p→1080p, segments CMAF de 2 s).
+  </footer>
+
+  <script type="module" src="/src/admin.ts"></script>
+</body>
+</html>

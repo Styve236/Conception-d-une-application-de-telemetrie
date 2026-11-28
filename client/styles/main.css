@@ -1,0 +1,61 @@
+/* ==========================================================================
+   styles/main.css — styles propres à la page LECTEUR.
+   Bootstrap et Bootstrap Icons sont importés dans src/main.ts ;
+   ce fichier ne contient QUE les compléments. Aucun style inline dans le HTML.
+   ========================================================================== */
+
+/* --- Lecteur vidéo (le ratio 16/9 est assuré par .ratio de Bootstrap) ---- */
+#video {
+  background: #000;
+  object-fit: contain;
+}
+
+/* --- Cartes de statistiques ------------------------------------------------- */
+.stat-k {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--bs-secondary-color);
+}
+.stat-v {
+  font-size: 1.15rem;
+  line-height: 1.25;
+  font-family: var(--bs-font-monospace);
+  color: var(--bs-info);
+}
+.stat-s {
+  font-size: 0.68rem;
+  color: var(--bs-tertiary-color);
+}
+
+/* --- Barre de buffer fine --------------------------------------------------- */
+.progress-thin {
+  height: 5px;
+}
+
+/* --- Journal d'événements ----------------------------------------------------- */
+.log-scroll {
+  height: 26rem;
+  overflow-y: auto;
+  font-family: var(--bs-font-monospace);
+  font-size: 0.72rem;
+}
+.log-scroll .line {
+  padding: 2px 4px;
+  border-bottom: 1px dashed var(--bs-border-color);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.log-scroll .t {
+  color: var(--bs-tertiary-color);
+  margin-right: 4px;
+}
+.log-scroll .warn { color: var(--bs-warning-text-emphasis); }
+.log-scroll .err  { color: var(--bs-danger-text-emphasis); }
+.log-scroll .info { color: var(--bs-info-text-emphasis); }
+
+/* --- Graphiques (canvas) ------------------------------------------------------ */
+canvas.chart-canvas {
+  max-height: 14rem;
+}

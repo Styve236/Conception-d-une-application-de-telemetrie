@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Baseline dash.js — banc d'essai ABR</title>
+  <link rel="stylesheet" href="/app/bench/bench.css" />
+</head>
+<body>
+  <main>
+    <h1>Baseline dash.js</h1>
+    <p id="bench-status">Initialisation…</p>
+    <video id="video" autoplay muted playsinline controls></video>
+    <button id="btn-stop" type="button">Arreter et cloturer la session</button>
+    <pre id="bench-log"></pre>
+  </main>
+  <!-- dash.js doit etre vendore localement (voir scripts/bench/README.md). -->
+  <script src="/app/bench/vendor/dash.all.min.js"></script>
+  <script src="/app/bench/dashjs-player.js"></script>
+</body>
+</html>

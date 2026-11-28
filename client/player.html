@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lecteur ABR — Streaming adaptatif &amp; QoE</title>
+  <link rel="manifest" href="/app/manifest.webmanifest" />
+  <link rel="icon" href="/app/icon.svg" type="image/svg+xml" />
+</head>
+<body data-bs-theme="dark">
+
+  <nav class="navbar navbar-expand-lg bg-body-tertiary border-bottom">
+    <div class="container-fluid">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="/app/">
+        <i class="bi bi-play-btn fs-4"></i>
+        <span>Lecteur ABR</span>
+      </a>
+      <div class="navbar-text d-flex flex-wrap gap-2 small">
+        <span class="badge text-bg-secondary" id="video-title">vidéo : —</span>
+        <span class="badge text-bg-secondary">session <span class="text-info" id="session-id">—</span></span>
+        <span class="badge text-bg-secondary">algorithme <span class="text-info" id="pill-algo">—</span></span>
+        <span class="badge text-bg-secondary">base <span class="text-info" id="pill-base">—</span></span>
+        <span class="badge text-bg-secondary">réseau <span class="text-info" id="pill-net">—</span></span>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container-fluid py-3">
+    <div class="row g-3">
+
+      <!-- ================= Colonne principale : vidéo + statistiques ========= -->
+      <div class="col-xl-8">
+
+        <div class="ratio ratio-16x9 border rounded overflow-hidden bg-black">
+          <video id="video" controls playsinline preload="none"></video>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-end gap-3 my-3">
+          <button id="btn-play" type="button" class="btn btn-primary d-flex align-items-center gap-1">
+            <i class="bi bi-play-fill"></i> Lecture
+          </button>
+          <button id="btn-stop" type="button" class="btn btn-outline-secondary d-flex align-items-center gap-1">
+            <i class="bi bi-stop-fill"></i> Arrêter
+          </button>
+          <div>
+            <label class="form-label mb-0" for="select-algo">Algorithme ABR</label>
+            <select id="select-algo" class="form-select form-select-sm"></select>
+          </div>
+          <div>
+            <label class="form-label mb-0" for="select-base">Serveur / protocole</label>
+            <select id="select-base" class="form-select form-select-sm"></select>
+          </div>
+          <div>
+            <label class="form-label mb-0" for="select-buffer">Objectif buffer (s)</label>
+            <select id="select-buffer" class="form-select form-select-sm">
+              <option>15</option><option selected>30</option><option>60</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Statistiques : grille proportionnelle Bootstrap -->
+        <div class="row g-2 mb-3">
+          <div class="col-6 col-md-4 col-xl-3">
+            <div class="card h-100"><div class="card-body py-2">
+              <div class="stat-k">Débit estimé</div>
+              <div class="stat-v" id="stat-thr">—</div>
+              <div class="stat-s" id="stat-thr-s">harmonique / 6 segments</div>
+            </div></div>
+          </div>
+          <div class="col-6 col-md-4 col-xl-3">
+            <div class="card h-100"><div class="card-body py-2">
+              <div class="stat-k">Débit joué</div>
+              <div class="stat-v" id="stat-br">—</div>
+              <div class="stat-s" id="stat-br-s">—</div>
+            </div></div>
+          </div>
+          <div class="col-6 col-md-4 col-xl-3">
+            <div class="card h-100"><div class="card-body py-2">
+              <div class="stat-k">Buffer</div>
+              <div class="stat-v" id="stat-buf">—</div>
+              <div class="stat-s">objectif <span id="stat-buf-target">30</span> s</div>
+              <div class="progress progress-thin mt-1">
+                <div id="bar-buf" class="progress-bar" role="progressbar" style="width: 0%"></div>
+              </div>
+            </div></div>
+          </div>
+          <div class="col-6 col-md-4 col-xl-3">
+            <div class="card h-100"><div class="card-body py-2">
+              <div class="stat-k">Démarrage</div>
+              <div class="stat-v" id="stat-start">—</div>
+              <div class="stat-s">première image</div>
+            </div></div>
+          </div>
+          <div class="col-6 col-md-4 col-xl-3">
+            <div class="card h-100"><div class="card-body py-2">
+              <div class="stat-k">Rebufferings</div>
+              <div class="stat-v" id="stat-rebuf">—</div>
+              <div class="stat-s" id="stat-rebuf-s">0.0 s cumulés</div>
+            </div></div>
+          </div>
+          <div class="col-6 col-md-4 col-xl-3">
+            <div class="card h-100"><div class="card-body py-2">
+              <div class="stat-k">Switches</div>
+              <div class="stat-v" id="stat-sw">—</div>
+              <div class="stat-s" id="stat-sw-s">0 segments</div>
+            </div></div>
+          </div>
+          <div class="col-6 col-md-4 col-xl-3">
+            <div class="card h-100"><div class="card-body py-2">
+              <div class="stat-k">Images perdues</div>
+              <div class="stat-v" id="stat-drop">—</div>
+              <div class="stat-s" id="stat-drop-s">0 décodées</div>
+            </div></div>
+          </div>
+          <div class="col-6 col-md-4 col-xl-3">
+            <div class="card h-100"><div class="card-body py-2">
+              <div class="stat-k">QoE (0–5)</div>
+              <div class="stat-v" id="stat-qoe">—</div>
+              <div class="stat-s" id="stat-qoe-s">q̄ − sw − rb</div>
+            </div></div>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-graph-up-arrow"></i> Débit estimé vs débit joué (kbps)
+          </div>
+          <div class="card-body">
+            <canvas id="chart-bitrate" class="chart-canvas"></canvas>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-bar-chart-steps"></i> Niveau de buffer (s)
+          </div>
+          <div class="card-body">
+            <canvas id="chart-buffer" class="chart-canvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= Colonne latérale : journal + liens ================= -->
+      <div class="col-xl-4">
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-terminal"></i> Journal d'événements
+          </div>
+          <div class="card-body p-0">
+            <div id="log" class="log-scroll"></div>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header d-flex align-items-center gap-2">
+            <i class="bi bi-box-arrow-up-right"></i> Liens
+          </div>
+          <div class="card-body">
+            <ul class="list-unstyled small mb-0 d-grid gap-2">
+              <li>
+                <a href="/app/">
+                  <i class="bi bi-collection-play"></i> Catalogue des vidéos
+                </a>
+              </li>
+              <li>
+                <a href="/app/admin.html">
+                  <i class="bi bi-person-gear"></i> Administration (ajouter des vidéos)
+                </a>
+              </li>
+              <li>
+                <a href="/app/dashboard.html" target="_blank">
+                  <i class="bi bi-speedometer2"></i> Tableau de bord de télémétrie (admin)
+                </a>
+              </li>
+              <li>
+                <a id="link-mpd" href="#" target="_blank">
+                  <i class="bi bi-file-earmark-code"></i> MPD source
+                </a>
+              </li>
+              <li id="pwa-status" class="text-secondary"></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="container-fluid py-2 border-top small text-secondary">
+    <i class="bi bi-mortarboard"></i>
+    Projet académique — streaming adaptatif (MPEG-DASH ISO/IEC 23009-1, MSE, CMCD CTA-5004),
+    télémétrie QoE (ITU-T P.1203 approché). Voir <code>JOURNAL.md</code>.
+  </footer>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

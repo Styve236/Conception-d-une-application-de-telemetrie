@@ -1,0 +1,14 @@
+{
+  "name": "Lecteur ABR — Streaming adaptatif & QoE",
+  "short_name": "ABR QoE",
+  "description": "Client de streaming vidéo adaptatif (MPEG-DASH, MSE, ABR) avec télémétrie QoE",
+  "lang": "fr",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

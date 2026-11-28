@@ -1,0 +1,24 @@
+# Dépendances
+node_modules/
+
+# Contenu généré (reproductible via `npm run content`)
+content/
+
+# Builds
+client/dist/
+
+# Données de télémétrie
+collector/data/
+
+# Certificats auto-signés
+nginx/certs/
+
+# Résultats du banc d'essai
+results/
+
+# Documents de cours (référence locale, non nécessaires au build)
+*.pdf
+
+# Divers
+*.log
+.DS_Store

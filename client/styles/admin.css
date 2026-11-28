@@ -1,0 +1,20 @@
+/* ==========================================================================
+   styles/admin.css — styles propres à la page ADMINISTRATION.
+   Bootstrap et Bootstrap Icons sont importés dans src/admin.ts ;
+   ce fichier ne contient QUE les compléments. Aucun style inline dans le HTML.
+   ========================================================================== */
+
+/* --- Barre de progression fine (upload + transcodage) ------------------------- */
+.progress-thin {
+  height: 0.35rem;
+}
+
+/* --- Tableau : colonnes longues (titre, erreur) ------------------------------- */
+#videos-body td {
+  max-width: 18rem;
+}
+
+/* --- Édition inline du titre (CRUD Update) ------------------------------------- */
+.title-edit-input {
+  max-width: 16rem;
+}

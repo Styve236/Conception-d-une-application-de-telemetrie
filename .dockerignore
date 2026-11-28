@@ -1,0 +1,14 @@
+# Contexte de build Docker minimal (cf. Dockerfile, DEPLOY-RENDER.md) :
+# la PWA est reconstruite dans l'image, le contenu de démo régénéré, et les
+# données (SQLite, vidéos uploadées) vivent hors de l'image.
+node_modules
+**/node_modules
+client/dist
+content
+results
+collector/data
+nginx/certs
+nginx
+.git
+.env
+*.md
