@@ -55,34 +55,38 @@ export class MpcStrategy implements AbrStrategy {
     // --- Modèle de prédiction -------------------------------------------------
     const predictedKbps = harmonicMean(ctx.throughputSamplesKbps, 5) || ctx.throughputKbps;
     const predictedMbps = predictedKbps / 1000;
-    const latencySec = ctx.latencyMs / 1000;               // TTFB lissé (EMA)
-    const p = ctx.segmentDurationSec;                      // durée d'un segment, s
-    const kbps = ladder.map((r) => r.bandwidth / 1000);     // débits en Mbps
+    const latencySec = ctx.latencyMs / 1000;                  // TTFB lissé (EMA)
+    const p = ctx.segmentDurationSec;                         // durée d'un segment, s
+    // IMPORTANT : bandwidth est en bits/s (attribut MPD @bandwidth). On le
+    // convertit en Mbps pour qu'il soit homogène avec predictedMbps, μ (s) et
+    // λ (Mbps). Une ancienne version utilisait des kbps ici, ce qui rendait le
+    // temps de téléchargement prédit ~1000× trop grand et inversait la décision.
+    const ratesMbps = ladder.map((r) => r.bandwidth / 1_000_000);
     const M = ladder.length;
 
     // --- Recherche exhaustive : énumération récursive des séquences -----------
     // État simulé : buffer courant (s) + rendu précédent (Mbps).
     const startBuffer = ctx.bufferLevelSeconds;
-    const startPrevKbps = kbps[ctx.currentIndex] ?? kbps[0];
+    const startPrevMbps = ratesMbps[ctx.currentIndex] ?? ratesMbps[0];
 
     /** QoE cumulé d'une séquence complète — retour par continuation. */
     const step = (
       n: number,
       buffer: number,
-      prevKbps: number,
+      prevMbps: number,
       first: number,
       qoe: number,
     ): number => {
       if (n >= this.horizon) return qoe;
       let best = Number.NEGATIVE_INFINITY;
       for (let m = 0; m < M; m++) {
-        const rate = kbps[m];
+        const rate = ratesMbps[m];
         const downloadSec = (rate * p) / predictedMbps + latencySec; // d_n
         const rebuffer = Math.max(0, downloadSec - buffer);          // T_n
         const nextBuffer = Math.max(buffer - downloadSec, 0) + p;    // b_{n+1}
         const nextQoe = qoe + rate
           - this.weights.rebufferPerSecond * rebuffer
-          - this.weights.switchPerMbps * Math.abs(rate - prevKbps);
+          - this.weights.switchPerMbps * Math.abs(rate - prevMbps);
         const total = step(n + 1, nextBuffer, rate, n === 0 ? m : first, nextQoe);
         if (total > best) best = total;
       }
@@ -93,13 +97,13 @@ export class MpcStrategy implements AbrStrategy {
     let bestQoe = Number.NEGATIVE_INFINITY;
     let bestFirst = ctx.currentIndex;
     for (let m = 0; m < M; m++) {
-      const rate = kbps[m];
+      const rate = ratesMbps[m];
       const downloadSec = (rate * p) / predictedMbps + latencySec;
       const rebuffer = Math.max(0, downloadSec - startBuffer);
       const nextBuffer = Math.max(startBuffer - downloadSec, 0) + p;
       const qoe0 = rate
         - this.weights.rebufferPerSecond * rebuffer
-        - this.weights.switchPerMbps * Math.abs(rate - startPrevKbps);
+        - this.weights.switchPerMbps * Math.abs(rate - startPrevMbps);
       const total = step(1, nextBuffer, rate, m, qoe0);
       if (total > bestQoe) {
         bestQoe = total;

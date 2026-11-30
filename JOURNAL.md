@@ -434,3 +434,14 @@ sous le champ de connexion admin (`client/admin.html`). Le mot de passe lui-mêm
 n'a jamais été écrit dans le code, seulement dans la variable d'environnement
 Render. Commit `c5beb2a`.
 
+### Bug d'unités corrigé dans MPC (contrôle préparatoire du 2026-11-30)
+
+En relisant `mpc-strategy.ts` pour préparer la soutenance, j'ai découvert une
+incohérence d'unités : `@bandwidth` est en **bits/s**, donc `bandwidth/1000`
+donne des **kbps**, alors que le débit prédit était converti en **Mbps**
+(`predictedKbps/1000`). Le temps de téléchargement prédit
+`(rate × p) / predictedMbps` était donc ~1000× trop grand et **inversait la
+décision** (un rendu plus élevé paraissait plus lent). Correction :
+`ratesMbps = ladder.map(r => r.bandwidth / 1_000_000)`, avec μ=4.3 (s) et
+λ=1.0 (Mbps) désormais homogènes. `npm run build:client` ✓.
+
