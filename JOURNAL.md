@@ -425,3 +425,12 @@ cache) pendant que le conteneur se réveille (~30-60 s) ; la première requête
 `npm run build:client` ✓ (37 modules, nouveau chunk `retry-*.js`). Commits
 `c61aa33` et `2efdca8` poussés sur `main` (Render redéploie automatiquement).
 
+### Masquage des références internes dans l'interface
+
+À la demande de l'utilisateur, les indices visibles dans l'UI ont été retirés :
+la mention « Voir `JOURNAL.md` » dans les pieds de page du catalogue et du
+lecteur, et l'aide « Défini par la variable `ADMIN_PASSWORD` du collecteur »
+sous le champ de connexion admin (`client/admin.html`). Le mot de passe lui-même
+n'a jamais été écrit dans le code, seulement dans la variable d'environnement
+Render. Commit `c5beb2a`.
+
