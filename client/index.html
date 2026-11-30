@@ -48,11 +48,22 @@
       </div>
     </div>
 
-    <div class="alert alert-warning d-flex align-items-center gap-2 d-none" id="video-error">
-      <i class="bi bi-exclamation-triangle fs-5"></i>
-      <div>
-        Impossible de charger le catalogue (API <code>/api/videos</code> injoignable) :
-        vérifie que le collecteur tourne (<code>npm --prefix collector start</code>).
+    <!-- Erreur transitoire typique du plan gratuit Render : au réveil du service,
+         la page peut être servie avant que l'API ne réponde. On propose donc un
+         bouton de relance explicite (aucun CSS inline, Bootstrap uniquement). -->
+    <div class="alert alert-warning d-none" id="video-error" role="alert">
+      <div class="d-flex align-items-start gap-2">
+        <i class="bi bi-exclamation-triangle fs-5"></i>
+        <div>
+          <div>Impossible de charger le catalogue (API <code>/api/videos</code> injoignable).</div>
+          <div class="small mt-1">
+            Sur Render, le plan gratuit s'endort après environ 15 min d'inactivité :
+            la première requête peut échouer pendant le réveil du service.
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-warning mt-2" id="video-retry">
+            <i class="bi bi-arrow-clockwise"></i> Réessayer
+          </button>
+        </div>
       </div>
     </div>
 

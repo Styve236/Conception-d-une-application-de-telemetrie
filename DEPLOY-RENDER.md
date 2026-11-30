@@ -163,7 +163,7 @@ seul Blueprint (§ 2, option A2).
 | Limite | Impact |
 |---|---|
 | 512 Mo RAM / 0,1 CPU | lecture + télémétrie OK ; **transcodage FFmpeg lent, voire OOM** sur une longue vidéo |
-| Endormissement après ~15 min sans requête | première visite suivante : ~30-60 s de réveil |
+| Endormissement après ~15 min sans requête | première visite suivante : ~30-60 s de réveil ; la page peut s'afficher avant l'API, d'où le message « API injoignable » (le catalogue retente 3× puis propose *Réessayer*) |
 | Disque éphémère | uploads et SQLite perdus au redéploiement |
 | Corps de requête ~100 Mo (edge) | upload vidéo plafonné à `MAX_UPLOAD_MB=95` |
 | HTTP/3 non exposé | tests QUIC à faire en local / Oracle |
@@ -277,6 +277,7 @@ premier démarrage.
 | Build échoue à `npm ci` | `package-lock.json` absent/désynchronisé | committer les trois `package-lock.json` (racine, client, collector) |
 | Build échoue à `generate-content.mjs` | FFmpeg absent du stage runtime | le `Dockerfile` l'installe ; vérifier les logs de `apt-get` |
 | 502 / health check en échec | service encore en train de démarrer | attendre, puis consulter **Logs** |
+| « API `/api/videos` injoignable » au premier accès | réveil du plan gratuit (~30-60 s) | le catalogue retente automatiquement 3× et propose **Réessayer** ; si le problème se répète, passer en Starter (§ 6) |
 | Upload refusé `413` | corps > limite edge | compresser le MP4 ou passer par un plan sans proxy limité |
 | Upload accepté puis `error` | FFmpeg tué (RAM/CPU du plan gratuit) | réduire la durée/résolution, ou plan Starter |
 | Vidéos disparues après redéploiement | disque éphémère | ajouter un disque persistant (§ 5) |
