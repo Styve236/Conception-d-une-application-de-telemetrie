@@ -7,6 +7,7 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import '../styles/catalog.css';
+import { fetchWithRetry } from './net/retry.js';
 import { registerServiceWorker } from './pwa.js';
 
 /** Entrée vidéo telle que servie par le collecteur (table `videos`). */
@@ -67,38 +68,12 @@ function renderCard(v: VideoEntry): HTMLElement {
   return col;
 }
 
-/**
- * Fetch avec retries pour les pannes transitoires.
- * ---------------------------------------------------------------------------
- * Sur Render Free, le conteneur s'endort après ~15 min. Au premier accès,
- * l'edge peut répondre 502/503 pendant le réveil (~30-60 s) : une requête
- * unique laisse l'utilisateur face à une erreur alors que le service est
- * déjà rétabli. On retente donc jusqu'à 3 fois avec un délai croissant.
- * Les erreurs 4xx (sauf 408/429) ne sont pas retentées : elles sont définitives.
- */
-async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
-  let last: unknown;
-  for (let i = 0; i < attempts; i++) {
-    let retryable = true; // erreur réseau = transitoire par défaut
-    try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-      if (res.ok) return res;
-      last = new Error(`HTTP ${res.status}`);
-      retryable = res.status === 408 || res.status === 429 || res.status >= 500;
-    } catch (e) {
-      last = e;
-    }
-    if (!retryable || i === attempts - 1) break;
-    // Retard croissant : 400 ms puis 800 ms (le réveil se fait pendant ce temps).
-    await new Promise((resolve) => setTimeout(resolve, 400 * (i + 1)));
-  }
-  throw last instanceof Error ? last : new Error(String(last));
-}
-
 async function loadCatalog(): Promise<void> {
   const grid = $('video-grid');
   try {
+    // Reprise automatique sur 502/503 (réveil Render) — cf. net/retry.ts.
     const res = await fetchWithRetry('/api/videos');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const videos = (await res.json()) as VideoEntry[];
 
     grid.innerHTML = '';

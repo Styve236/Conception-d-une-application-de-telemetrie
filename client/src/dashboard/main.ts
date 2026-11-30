@@ -11,6 +11,7 @@ import '../../styles/dashboard.css';
 
 import Chart from 'chart.js/auto';
 import type { ChartPoint } from '../types.js';
+import { fetchWithRetry } from '../net/retry.js';
 import { registerServiceWorker } from '../pwa.js';
 
 interface SessionRow {
@@ -87,22 +88,29 @@ function redirectIfUnauthorized(status: number): boolean {
 
 // --- Chargement de la liste ----------------------------------------------------
 async function loadSessions(): Promise<void> {
-  const res = await fetch('/api/v1/sessions?full=1');
-  if (redirectIfUnauthorized(res.status)) return;
-  const sessions = (await res.json()) as SessionRow[];
-  const tbody = document.querySelector('#sessions-table tbody') as HTMLElement;
-  tbody.innerHTML = '';
-  for (const s of sessions.slice(0, 50)) {
-    const tr = document.createElement('tr');
-    if (s.id === selectedSession) tr.className = 'selected';
-    tr.innerHTML = `
-      <td class="mono">${new Date(s.created_at).toLocaleTimeString('fr-FR')}</td>
-      <td>${s.algo ?? '—'}</td>
-      <td class="text-nowrap">${escape(videoLabel(s.video))}</td>
-      <td>${s.scenario ?? (s.ended_at ? '' : '<i class="bi bi-record-fill text-danger"></i>')}</td>
-      <td class="mono">${s.summary?.qoe?.qoeLinear?.toFixed(2) ?? '—'}</td>`;
-    tr.addEventListener('click', () => { void selectSession(s.id); });
-    tbody.appendChild(tr);
+  try {
+    const res = await fetchWithRetry('/api/v1/sessions?full=1');
+    if (!res.ok && res.status !== 401) throw new Error(`HTTP ${res.status}`);
+    if (redirectIfUnauthorized(res.status)) return;
+    const sessions = (await res.json()) as SessionRow[];
+    const tbody = document.querySelector('#sessions-table tbody') as HTMLElement;
+    tbody.innerHTML = '';
+    for (const s of sessions.slice(0, 50)) {
+      const tr = document.createElement('tr');
+      if (s.id === selectedSession) tr.className = 'selected';
+      tr.innerHTML = `
+        <td class="mono">${new Date(s.created_at).toLocaleTimeString('fr-FR')}</td>
+        <td>${s.algo ?? '—'}</td>
+        <td class="text-nowrap">${escape(videoLabel(s.video))}</td>
+        <td>${s.scenario ?? (s.ended_at ? '' : '<i class="bi bi-record-fill text-danger"></i>')}</td>
+        <td class="mono">${s.summary?.qoe?.qoeLinear?.toFixed(2) ?? '—'}</td>`;
+      tr.addEventListener('click', () => { void selectSession(s.id); });
+      tbody.appendChild(tr);
+    }
+  } catch (e) {
+    // Le polling continue : une panne transitoire (réveil Render) ne doit pas
+    // provoquer de rejection non traitée ni vider le tableau existant.
+    console.error('[dashboard] liste des sessions impossible :', e);
   }
 }
 

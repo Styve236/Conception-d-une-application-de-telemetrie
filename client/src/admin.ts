@@ -12,6 +12,7 @@
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import '../styles/admin.css';
+import { fetchWithRetry } from './net/retry.js';
 import { registerServiceWorker } from './pwa.js';
 
 /** Ligne vidéo côté administrateur (inclut les vidéos en cours de traitement). */
@@ -105,7 +106,7 @@ function schedulePoll(hasProcessing: boolean): void {
 
 async function loadVideos(): Promise<void> {
   try {
-    const res = await fetch('/api/admin/videos');
+    const res = await fetchWithRetry('/api/admin/videos');
     if (res.status === 401) { showLogin(); return; }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const videos = (await res.json()) as AdminVideo[];
