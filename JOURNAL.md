@@ -381,3 +381,47 @@ Liste mise à jour dans **`AMELIORATIONS.md`** : campagne complète (5 répétit
 + baseline dash.js, tests unitaires/CI, persistance et sessions admin Render,
 P.1203, accessibilité.
 
+---
+
+## 2026-11-30 — Diagnostic de l'URL Render publique et résilience au réveil
+
+### Symptôme observé
+
+À l'adresse <https://abr-streaming-qoe.onrender.com/app/>, le navigateur affichait
+« Impossible de charger le catalogue (API `/api/videos` injoignable) ».
+
+### Mesures effectuées
+
+```
+curl -i https://abr-streaming-qoe.onrender.com/api/health
+→ 200 {"ok":true,"ffmpeg":true,"videosReady":0,"contentDir":"/app/content"}
+
+curl -i https://abr-streaming-qoe.onrender.com/api/videos
+→ 200 [{"id":"demo","title":"Démo — flux synthétique (testsrc2, 2 min)", ...}]
+
+Navigateur : GET /api/videos → 200, 509 ms, 0 erreur console, « 1 vidéo ».
+```
+
+Donc le collecteur, l'API et le build Docker sont opérationnels : l'erreur était
+**transitoire**. Cause la plus probable : plan gratuit endormi après ~15 min
+d'inactivité. L'edge sert la page (et le Service Worker peut servir le shell en
+cache) pendant que le conteneur se réveille (~30-60 s) ; la première requête
+`fetch('/api/videos')` échoue avant que l'API ne réponde.
+
+### Correctif livré
+
+- `client/src/net/retry.ts` : `fetchWithRetry()` — 3 tentatives, timeout 15 s par
+  tentative, délais 400/800 ms ; seuls 408/429/5xx et les erreurs réseau sont
+  retentés (401/403/404/409 restent immédiats pour l'appelant).
+- `client/src/catalog.ts` : utilise le helper, ajoute un bouton **Réessayer**
+  dans l'alerte et un message explicite sur l'endormissement Render.
+- `client/index.html` : alerte restructurée (Bootstrap, aucun CSS inline) avec
+  `role="alert"` et le bouton de relance.
+- `client/src/admin.ts` et `client/src/dashboard/main.ts` : même helper pour
+  `GET /api/admin/videos` et `GET /api/v1/sessions?full=1`, avec `try/catch`
+  autour du polling pour éviter les rejections non traitées.
+- `DEPLOY-RENDER.md` : ligne de dépannage et § 6 mis à jour.
+
+`npm run build:client` ✓ (37 modules, nouveau chunk `retry-*.js`). Commits
+`c61aa33` et `2efdca8` poussés sur `main` (Render redéploie automatiquement).
+
