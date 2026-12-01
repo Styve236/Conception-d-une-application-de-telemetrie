@@ -44,9 +44,13 @@ Variables utiles :
 | `BUFFER` | `30` | objectif buffer (s) |
 | `BENCH_OUT` | `results/raw` | dossier des sessions brutes |
 | `CHROME_PATH` | auto | binaire Chrome/Edge |
+| `CUTOFF_AT_MS` | `120000` | instant de la coupure des scénarios `*_120` (2 min) |
+| `CUTOFF_KBPS` | `300` | débit imposé après coupure (rendu 240p) |
+| `CUTOFF_LATENCY` | `80` | latence imposée après coupure (ms) |
 
 Scénarios disponibles : `stable_low`, `stable_mid`, `stable_high`, `drop`,
-`oscillation`, `loss_1`, `loss_5`, `latence_200`, `dropout`.
+`oscillation`, `loss_1`, `loss_5`, `latence_200`, `dropout`, `cut_120`,
+`blackout_120`.
 
 Chaque lecture produit `results/raw/<run>.json` (résumé + événements + profil
 réseau). `npm run analyze` produit :
@@ -56,7 +60,60 @@ réseau). `npm run analyze` produit :
 - `results/summary.json` — statistiques (moyenne, écart-type, médiane, min/max) ;
 - `results/report.md` — tableaux Markdown pour le rapport.
 
-## 3. Baseline dash.js (optionnelle)
+## 3. Évaluation « coupure à 2 min »
+
+Deux scénarios dédiés sont fournis :
+
+- `cut_120` : le débit passe de **12000 kbps à `CUTOFF_KBPS` (300 kbps par
+  défaut)** à `t = 120000 ms`. La connexion n'est pas fermée : elle est
+  **plafonnée** au rendu le plus bas de la ladder. On mesure donc comment chaque
+  algorithme ABR redescend en qualité pour s'adapter à la quantité de données
+  qui continue d'arriver.
+- `blackout_120` : la connexion est **bloquée** (`offline`) à 2 min. On mesure
+  la consommation du buffer puis le rebuffering.
+
+```bash
+# Média de 4 min : 2 min nominales + 2 min après la coupure
+CONTENT_DURATION_S=240 npm run content
+
+# Campagne de coupure : 2 scénarios × 4 algorithmes × 5 répétitions
+SCENARIOS=cut_120,blackout_120 REPEATS=5 npm run bench
+npm run analyze
+```
+
+Points importants :
+
+- `MAX_MS` est **prolongé automatiquement** à `120000 + 30000 = 150000 ms`
+  pour ces scénarios (sinon la lecture s'arrêterait avant la coupure).
+- Le banc injecte un événement `network_change` dans la télémétrie au moment
+  exact du changement CDP. L'analyse avant/après utilise donc l'horloge du
+  lecteur, pas celle du banc.
+- Le média de démo livré dure 120 s : une coupure à 120 s tomberait **exactement**
+  à la fin. Il faut régénérer un média plus long avec `CONTENT_DURATION_S`
+  (ou uploader une vidéo plus longue via l'admin). Le banc affiche un
+  avertissement si le média est trop court.
+- La valeur 2 min est configurable : `CUTOFF_AT_MS=60000` pour une coupure à
+  1 min, par exemple.
+
+### Fichiers Excel
+
+`npm run analyze` produit **`results/mesures.xlsx`** (classeur à 4 feuilles) :
+
+| Feuille | Contenu |
+|---|---|
+| `Mesures` | une ligne par lecture : QoE, démarrage, rebuffers, switches, débits, coupure |
+| `Statistiques` | moyenne, écart-type, min, médiane, max et IC 95 % par (scénario, algo) |
+| `Coupure_2min` | avant/après coupure : débit joué, débit réseau, switches, rebuffers, QoE |
+| `Evenements` | événements aplatis (horodatage relatif en ms) |
+
+Les mêmes tableaux sont aussi en CSV dans `results/excel/` :
+`mesures.csv` (point décimal), `mesures_fr.csv` (virgule décimale),
+`statistiques.csv`, `avant_apres_coupure.csv` et `evenements.csv`.
+Ils sont encodés en **UTF-8 avec BOM** et séparés par des points-virgules :
+double-clic sur le fichier = ouverture directe dans Excel sans fenêtre
+d'import.
+
+## 4. Baseline dash.js (optionnelle)
 
 `dash.js` n'est **pas embarqué** (pas de CDN : reproductibilité hors-ligne).
 Pour l'inclure :
@@ -72,7 +129,7 @@ dans le même collecteur, avec le **même modèle QoE** que le lecteur maison :
 les comparaisons sont donc homogènes. Les décisions ABR, elles, viennent bien
 de dash.js (strategie par defaut) — aucune strategie du projet n'est utilisée.
 
-## 4. Limites à documenter dans le rapport
+## 5. Limites à documenter dans le rapport
 
 - La perte de paquets est émulée par CDP (`packetLossPercentage`) côté client,
   pas au niveau IP (`tc netem`) — cf. `JOURNAL.md`.
@@ -82,3 +139,6 @@ de dash.js (strategie par defaut) — aucune strategie du projet n'est utilisée
   bouton *Arrêter* ; le champ `complete` du CSV indique `0` dans ce cas.
 - dash.js échantillonne la qualité toutes les 2 s (pas d'événement « segment
   joué » équivalent) : la QoE de la baseline est une approximation.
+- Le marqueur `network_change` est injecté via `Runtime.evaluate` : si le
+  lecteur n'est pas encore démarré, l'analyse utilise l'instant théorique
+  `CUTOFF_AT_MS`. Le décalage résiduel correspond au démarrage de la session.

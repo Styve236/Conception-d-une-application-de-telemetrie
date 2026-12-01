@@ -7,6 +7,10 @@
 //   - results/summary.json  : statistiques par cellule + classement global
 //   - results/events.csv    : evenements aplatiss (analyse fine / reproductibilite)
 //   - results/report.md     : tableaux Markdown prets a coller dans le rapport
+//   - results/mesures.xlsx  : classeur Excel (Mesures / Statistiques /
+//                             Coupure_2min / Evenements), sans dependance npm
+//   - results/excel/*.csv   : memes tableaux en CSV compatible Excel (BOM UTF-8,
+//                             separateur « ; » et variante decimal « , »)
 //
 // Les donnees brutes sont conservees : toute statistique peut etre recalculee
 // avec d'autres poids QoE (cf. AMELIORATIONS.md, priorite 1.2).
@@ -14,6 +18,7 @@
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeXlsx } from './xlsx.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RAW_DIR = process.env.BENCH_OUT ?? join(ROOT, 'results', 'raw');
@@ -36,13 +41,18 @@ function stats(values) {
     ? list.reduce((a, b) => a + (b - mean) ** 2, 0) / (list.length - 1)
     : 0;
   const mid = Math.floor(list.length / 2);
+  const sd = Math.sqrt(variance);
+  // Intervalle de confiance a 95 % sur la moyenne (loi normale, n >= 2) :
+  // 1,96 × écart-type / racine(n). Pour n = 1 on le laisse vide.
+  const ci95 = list.length > 1 ? Number((1.96 * sd / Math.sqrt(list.length)).toFixed(3)) : null;
   return {
     n: list.length,
     mean: Number(mean.toFixed(3)),
-    sd: Number(Math.sqrt(variance).toFixed(3)),
+    sd: Number(sd.toFixed(3)),
     min: list[0],
     median: list.length % 2 ? list[mid] : Number(((list[mid - 1] + list[mid]) / 2).toFixed(3)),
     max: list[list.length - 1],
+    ci95,
   };
 }
 
@@ -75,6 +85,103 @@ function csvCell(value) {
   if (value == null) return '';
   const s = typeof value === 'object' ? JSON.stringify(value) : String(value);
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/**
+ * CSV directement ouvrable par Excel en francais : BOM UTF-8 (accents) +
+ * separateur « ; » (separateur de liste local) + CRLF.
+ * @param {boolean} frenchDecimals remplacer le point decimal par une virgule.
+ */
+function writeExcelCsv(filePath, header, rows, frenchDecimals = false) {
+  const cell = (value) => {
+    if (value == null) return '';
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return frenchDecimals ? String(value).replace('.', ',') : String(value);
+    }
+    const s = typeof value === 'object' ? JSON.stringify(value) : String(value);
+    return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const text = [header, ...rows].map((r) => r.map(cell).join(';')).join('\r\n') + '\r\n';
+  writeFileSync(filePath, '\uFEFF' + text, 'utf8');
+}
+
+/** Colonnes partagees entre la feuille Mesures et le CSV Excel. */
+const MEASURE_HEADER = [
+  'run_id', 'scenario', 'algorithme', 'repetition', 'complet', 'duree_ms',
+  'qoe', 'qualite_moyenne', 'demarrage_ms', 'rebuffers', 'rebuffer_total_ms',
+  'switches', 'segments', 'debit_joue_kbps', 'debit_reseau_kbps',
+  'frames_perdues', 'coupure_ms', 'type_coupure', 'debit_apres_coupure_kbps',
+];
+
+/** Ligne plate d'une session pour Excel. */
+function measureRow(r) {
+  const cut = r.cut ?? null;
+  return [
+    r.runId, r.scenario, r.algo, r.repeat, r.result?.complete ? 1 : 0,
+    num(r.result?.elapsedMs),
+    num(get(r, 'summary.qoe.qoeLinear')),
+    num(get(r, 'summary.qoe.meanQuality')),
+    num(get(r, 'summary.startupMs')),
+    num(get(r, 'summary.rebufferCount')),
+    num(get(r, 'summary.rebufferTotalMs')),
+    num(get(r, 'summary.switchCount')),
+    num(get(r, 'summary.segmentsDownloaded')),
+    num(get(r, 'summary.meanPlayedBitrateKbps')),
+    num(get(r, 'summary.meanThroughputKbps')),
+    num(get(r, 'summary.droppedFrames')),
+    cut?.atMs ?? null,
+    cut?.kind ?? '',
+    cut?.kind === 'cap' ? cut.kbps : null,
+  ];
+}
+
+/**
+ * Compare le comportement du lecteur AVANT et APRES la coupure a 2 min.
+ * L'instant exact vient de l'evenement `network_change` injecte par le banc :
+ * son horloge est celle de la telemetry, donc les evenements segment/switch/
+ * rebuffer sont alignes (l'horloge murale du banc CDP ne l'est pas).
+ */
+function cutAnalysis(r) {
+  const marker = (r.events ?? []).find((e) => e.type === 'network_change');
+  const cut = r.cut ?? null;
+  const cutMs = num(marker?.payload?.t) ?? cut?.atMs;
+  if (cutMs == null) return null;
+
+  const events = r.events ?? [];
+  const segments = events.filter((e) => e.type === 'segment' && num(e.payload?.t) != null);
+  const before = segments.filter((e) => e.payload.t < cutMs);
+  const after = segments.filter((e) => e.payload.t >= cutMs);
+  const qoeEvents = events.filter((e) => e.type === 'qoe' && num(e.payload?.t) != null);
+  const qoeBefore = qoeEvents.filter((e) => e.payload.t < cutMs).at(-1);
+  const qoeAfter = qoeEvents.at(-1);
+  const rebufferAfter = events.filter((e) => e.type === 'rebuffer' && e.payload?.t >= cutMs);
+  const switchesAfter = events.filter((e) => e.type === 'switch' && e.payload?.t >= cutMs);
+
+  const mean = (list, key) => {
+    const values = list.map((e) => num(e.payload?.[key])).filter((v) => v != null);
+    return values.length
+      ? Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(2))
+      : null;
+  };
+
+  return {
+    run_id: r.runId,
+    scenario: r.scenario,
+    algorithme: r.algo,
+    coupure_ms: cutMs,
+    type_coupure: marker?.payload?.offline ? 'blackout' : (cut?.kind ?? 'cap'),
+    segments_avant: before.length,
+    segments_apres: after.length,
+    debit_joue_avant_kbps: mean(before, 'bitrateKbps'),
+    debit_joue_apres_kbps: mean(after, 'bitrateKbps'),
+    debit_reseau_avant_kbps: mean(before, 'throughputKbps'),
+    debit_reseau_apres_kbps: mean(after, 'throughputKbps'),
+    switches_apres: switchesAfter.length,
+    rebuffers_apres: rebufferAfter.length,
+    rebuffer_apres_ms: rebufferAfter.reduce((a, e) => a + (num(e.payload?.durationMs) ?? 0), 0),
+    qoe_avant: num(qoeBefore?.payload?.qoeLinear),
+    qoe_apres: num(qoeAfter?.payload?.qoeLinear),
+  };
 }
 
 function main() {
@@ -183,11 +290,82 @@ function main() {
   }
   md.push('');
   md.push('Fichiers : `summary.csv` (une ligne par session), `summary.json` ' +
-    '(statistiques completes), `events.csv` (evenements), `raw/` (donnees non agrégées).');
+    '(statistiques completes), `events.csv` (evenements), `mesures.xlsx` ' +
+    '(classeur Excel : Mesures, Statistiques, Coupure_2min, Evenements), ' +
+    '`excel/` (CSV compatibles Excel) et `raw/` (donnees non agrégées).');
   writeFileSync(join(OUT_DIR, 'report.md'), md.join('\n') + '\n');
+
+  // --- 5. Exports directement exploitables dans Excel ------------------------
+  const excelDir = join(OUT_DIR, 'excel');
+  mkdirSync(excelDir, { recursive: true });
+
+  const measures = runs.map(measureRow);
+  writeExcelCsv(join(excelDir, 'mesures.csv'), MEASURE_HEADER, measures);
+  // Variante a virgule decimale pour les parametres regionaux francais.
+  writeExcelCsv(join(excelDir, 'mesures_fr.csv'), MEASURE_HEADER, measures, true);
+
+  const cuts = runs.map(cutAnalysis).filter(Boolean);
+  const CUT_HEADER = [
+    'run_id', 'scenario', 'algorithme', 'coupure_ms', 'type_coupure',
+    'segments_avant', 'segments_apres',
+    'debit_joue_avant_kbps', 'debit_joue_apres_kbps',
+    'debit_reseau_avant_kbps', 'debit_reseau_apres_kbps',
+    'switches_apres', 'rebuffers_apres', 'rebuffer_apres_ms',
+    'qoe_avant', 'qoe_apres',
+  ];
+  const cutRows = cuts.map((c) => CUT_HEADER.map((k) => c[k] ?? null));
+  writeExcelCsv(join(excelDir, 'avant_apres_coupure.csv'), CUT_HEADER, cutRows);
+
+  // Statistiques en format long (une ligne par metrique) : pratique pour un
+  // tableau croise dynamique, avec intervalles de confiance a 95 %.
+  const STAT_HEADER = [
+    'scenario', 'algorithme', 'metrique', 'n', 'moyenne', 'ecart_type',
+    'min', 'mediane', 'max', 'ic95_bas', 'ic95_haut',
+  ];
+  const statRows = [];
+  for (const c of summary.cells) {
+    for (const [name] of FIELDS) {
+      const s = c.metrics[name];
+      const hasCi = s.mean != null && s.ci95 != null;
+      statRows.push([
+        c.scenario, c.algo, name, s.n, s.mean, s.sd, s.min, s.median, s.max,
+        hasCi ? Number((s.mean - s.ci95).toFixed(3)) : null,
+        hasCi ? Number((s.mean + s.ci95).toFixed(3)) : null,
+      ]);
+    }
+  }
+  writeExcelCsv(join(excelDir, 'statistiques.csv'), STAT_HEADER, statRows);
+
+  const eventHeader = ['run_id', 'scenario', 'algorithme', 't_ms', 'type', 'payload'];
+  const eventRows = [];
+  for (const r of runs) {
+    for (const e of r.events ?? []) {
+      eventRows.push([
+        r.runId, r.scenario, r.algo,
+        num(e.payload?.t) ?? num(e.ts), e.type, JSON.stringify(e.payload ?? {}),
+      ]);
+    }
+  }
+  writeExcelCsv(join(excelDir, 'evenements.csv'), eventHeader, eventRows);
+
+  const xlsxPath = join(OUT_DIR, 'mesures.xlsx');
+  writeXlsx(xlsxPath, [
+    { name: 'Mesures', rows: [MEASURE_HEADER, ...measures] },
+    { name: 'Statistiques', rows: [STAT_HEADER, ...statRows] },
+    {
+      name: 'Coupure_2min',
+      rows: cuts.length
+        ? [CUT_HEADER, ...cutRows]
+        : [['Information', 'Aucune coupure dans ces resultats — lancer SCENARIOS=cut_120,blackout_120 npm run bench']],
+    },
+    { name: 'Evenements', rows: [eventHeader, ...eventRows] },
+  ]);
 
   console.log(`[analyze] ${runs.length} sessions → ${summary.cells.length} cellules`);
   console.log(`[analyze] ${join(OUT_DIR, 'report.md')}`);
+  console.log(`[analyze] classeur Excel : ${xlsxPath}`);
+  console.log(`[analyze] ${cuts.length} coupure(s) analysees : ` +
+    `${join(excelDir, 'avant_apres_coupure.csv')}`);
   console.log('[analyze] meilleur QoE moyen : ' +
     (summary.ranking[0]
       ? `${summary.ranking[0].algo} / ${summary.ranking[0].scenario} (${fmt(summary.ranking[0].qoe)})`

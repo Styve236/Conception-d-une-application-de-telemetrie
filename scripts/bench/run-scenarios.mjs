@@ -22,11 +22,15 @@
 //   ALGOS           liste separee par des virgules
 //   SCENARIOS       liste separee par des virgules
 //   REPEATS         repetitions par cellule (defaut 1)
-//   MAX_MS          duree maximale d'une lecture (defaut 30000)
+//   MAX_MS          duree maximale d'une lecture (defaut 30000 ; ajustee
+//                   automatiquement si un changement reseau est planifie plus tard)
 //   BUFFER          objectif buffer du lecteur (defaut 30)
 //   BENCH_BASELINE  =1 pour inclure dash.js si le vendor est present
+//   CUTOFF_AT_MS    instant de la coupure des scenarios *_120 (defaut 120000 = 2 min)
+//   CUTOFF_KBPS     debit impose apres coupure « cap » (defaut 300 = rendu 240p)
+//   CUTOFF_LATENCY  latence imposee apres coupure (defaut 80 ms)
 // ============================================================================
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -47,6 +51,16 @@ const WANTED = process.env.SCENARIOS
   ? process.env.SCENARIOS.split(',').map((s) => s.trim()).filter(Boolean)
   : null;
 const WITH_BASELINE = process.env.BENCH_BASELINE === '1';
+
+// --- Parametres de la coupure programmee a 2 min ------------------------------
+// 120000 ms = 2 minutes exactement. Le cap a 300 kbps correspond au rendu le
+// plus bas de la ladder : l'ABR doit donc redescendre jusqu'a 240p pour rester
+// lisible. `CUTOFF_KBPS` permet de changer le budget de donnees a appliquer.
+const CUTOFF_AT_MS = Math.max(1000, Number(process.env.CUTOFF_AT_MS ?? 120_000));
+const CUTOFF_KBPS = Math.max(1, Number(process.env.CUTOFF_KBPS ?? 300));
+const CUTOFF_LATENCY = Math.max(0, Number(process.env.CUTOFF_LATENCY ?? 80));
+/** Conditions appliquees apres la coupure : debit plafonne, pas coupure totale. */
+const cappedConditions = () => network(CUTOFF_KBPS, CUTOFF_LATENCY);
 
 // ----------------------------------------------------------------------------
 // Profils reseau. `changes` = evenements planifies pendant la lecture :
@@ -98,6 +112,26 @@ export const SCENARIOS = {
       { atMs: 14_000, conditions: network(2500, 40) },
     ],
   },
+
+  // --- Evaluation « budget de donnees » apres 2 min --------------------------
+  // Deux variantes complementaires :
+  //   cut_120      : la connexion n'est pas fermee, elle est PLAFONNEE au rendu
+  //                  le plus bas. Le lecteur doit donc adapter sa qualite a la
+  //                  quantite de donnee qui continue d'arriver (cas demandé).
+  //   blackout_120 : la connexion est reellement BLOQUEE (offline) : on mesure
+  //                  la consommation du buffer puis le rebuffering.
+  cut_120: {
+    label: `Plafonnement a 2 min : 12000 → ${CUTOFF_KBPS} kbps`,
+    initial: network(12_000, 20),
+    changes: [{ atMs: CUTOFF_AT_MS, conditions: cappedConditions() }],
+    cut: { atMs: CUTOFF_AT_MS, kind: 'cap', kbps: CUTOFF_KBPS, latencyMs: CUTOFF_LATENCY },
+  },
+  blackout_120: {
+    label: 'Blocage total de la connexion a 2 min (offline)',
+    initial: network(12_000, 20),
+    changes: [{ atMs: CUTOFF_AT_MS, conditions: offline() }],
+    cut: { atMs: CUTOFF_AT_MS, kind: 'blackout', kbps: 0, latencyMs: 0 },
+  },
 };
 
 /** Connexion admin : cookie HttpOnly renvoye dans Set-Cookie. */
@@ -127,8 +161,24 @@ async function waitForEnd(page, profile, maxMs) {
   while (Date.now() - start < maxMs) {
     const elapsed = Date.now() - start;
     while (nextChange < changes.length && elapsed >= changes[nextChange].atMs) {
-      currentConditions = changes[nextChange].conditions;
+      const change = changes[nextChange];
+      currentConditions = change.conditions;
       await page.send('Network.emulateNetworkConditions', currentConditions);
+
+      // Marqueur dans la télémétrie : l'horloge est celle du lecteur, donc
+      // l'analyse avant/après coupure reste alignée sur les événements segment,
+      // switch et rebuffer (et non sur l'horloge murale du banc CDP).
+      const marker = {
+        atMs: change.atMs,
+        offline: change.conditions.offline === true,
+        downloadKbps: Math.round((change.conditions.downloadThroughput ?? 0) * 8 / 1000),
+        latencyMs: change.conditions.latency ?? 0,
+      };
+      try {
+        await page.evaluate(
+          `window.__abrTelemetry?.record('network_change', ${JSON.stringify(marker)}); 'marked'`,
+        );
+      } catch { /* lecteur non démarré ou API absente : marqueur facultatif */ }
       nextChange++;
     }
     // Le contexte JS peut etre temporairement indisponible juste apres la
@@ -216,8 +266,31 @@ async function main() {
     }
   }
 
+  // Un scenario a coupure planifiee (2 min) est inutile si MAX_MS s'arrete a
+  // 30 s : on prolonge automatiquement la lecture de 30 s apres le dernier
+  // changement afin d'observer l'adaptation du lecteur.
+  const lastChangeMs = Math.max(0, ...names.flatMap((n) =>
+    (SCENARIOS[n].changes ?? []).map((c) => c.atMs)));
+  const effectiveMaxMs = Math.max(MAX_MS, lastChangeMs + 30_000);
+  if (effectiveMaxMs > MAX_MS) {
+    console.warn(`[bench] MAX_MS=${MAX_MS}ms trop court pour la coupure a ` +
+      `${lastChangeMs}ms — prolongement automatique a ${effectiveMaxMs}ms`);
+  }
   console.log(`[bench] ${names.length} scenario(s) x ${ALGOS.length} algo(s) x ${REPEATS} repetition(s)`);
-  console.log(`[bench] base=${BASE_URL} video=${VIDEO_PATH} max=${MAX_MS}ms buffer=${BUFFER}s`);
+  console.log(`[bench] base=${BASE_URL} video=${VIDEO_PATH} max=${effectiveMaxMs}ms buffer=${BUFFER}s`);
+
+  // Une coupure a 2 min n'est observable que si le media dure plus de 2 min.
+  const ladderFile = join(ROOT, 'content', 'dash', 'ladder.json');
+  if (lastChangeMs > 0 && existsSync(ladderFile)) {
+    try {
+      const mediaSec = Number(JSON.parse(readFileSync(ladderFile, 'utf8')).durationSeconds);
+      if (Number.isFinite(mediaSec) && mediaSec * 1000 <= lastChangeMs) {
+        console.warn(`[bench] ATTENTION : le contenu dure ${mediaSec}s et la coupure est a ` +
+          `${lastChangeMs / 1000}s — la video se termine avant la coupure. ` +
+          'Regenerer avec CONTENT_DURATION_S=240 npm run content (voir README).');
+      }
+    } catch { /* ladder.json illisible : simple avertissement */ }
+  }
 
   const browser = await launchBrowser();
   const client = await new CdpClient(browser.wsUrl);
@@ -239,7 +312,7 @@ async function main() {
           try {
             await page.send('Network.emulateNetworkConditions', profile.initial);
             await page.send('Page.navigate', { url });
-            const result = await waitForEnd(page, profile, MAX_MS);
+            const result = await waitForEnd(page, profile, effectiveMaxMs);
             const session = await fetchSession(cookie, runId);
             const record = {
               runId,
@@ -250,6 +323,8 @@ async function main() {
               video: VIDEO_PATH,
               baseUrl: BASE_URL,
               profile,
+              /** Metadonnees de coupure pour l'analyse Excel avant/apres. */
+              cut: profile.cut ?? null,
               result,
               durationMs: Date.now() - t0,
               summary: session.summary ?? null,

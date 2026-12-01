@@ -445,3 +445,51 @@ décision** (un rendu plus élevé paraissait plus lent). Correction :
 `ratesMbps = ladder.map(r => r.bandwidth / 1_000_000)`, avec μ=4.3 (s) et
 λ=1.0 (Mbps) désormais homogènes. `npm run build:client` ✓.
 
+---
+
+## 2026-12-01 — Coupure programmée à 2 min et export Excel des mesures
+
+### Demande
+
+L'utilisateur souhaite qu'après une durée fixée de **2 minutes**, la connexion
+soit bloquée/limitée afin que la vidéo s'adapte à la quantité de données qui
+continue d'arriver, puis relever les mesures dans un fichier Excel.
+
+### Choix de conception
+
+Deux scénarios complémentaires ajoutés à `scripts/bench/run-scenarios.mjs` :
+
+- `cut_120` : à `CUTOFF_AT_MS` (120 000 ms par défaut), le débit passe de
+  12 000 kbps à `CUTOFF_KBPS` (300 kbps, rendu 240p). La connexion reste ouverte
+  mais est **plafonnée** : c'est le cas qui permet réellement d'observer
+  l'adaptation de l'ABR à la quantité de données reçue.
+- `blackout_120` : à 2 min, `offline()` — mesure de la consommation du buffer
+  puis du rebuffering.
+
+`MAX_MS` est prolongé automatiquement à `CUTOFF_AT_MS + 30 000` pour que la
+coupure soit dans la fenêtre d'observation. Un avertissement est affiché si le
+média (120 s par défaut) se termine avant la coupure ; `CONTENT_DURATION_S=240
+npm run content` permet de générer un média de 4 min.
+
+Le banc injecte un événement `network_change` via `Runtime.evaluate` dans
+`window.__abrTelemetry` (exposé par `client/src/main.ts`). L'horodatage est
+celui de la télémétrie, donc l'analyse avant/après est alignée sur les
+événements `segment`, `switch` et `rebuffer`.
+
+### Export Excel
+
+- `scripts/bench/xlsx.mjs` : writer OOXML/ZIP sans dépendance npm (CRC32 + ZIP
+  « store » + parties minimales ECMA-376). Bug corrigé pendant les tests : les
+  en-têtes centraux ZIP doivent inclure le nom du fichier, sinon Excel et .NET
+  voient 0 entrée.
+- `analyze.mjs` produit `results/mesures.xlsx` (feuilles **Mesures**,
+  **Statistiques**, **Coupure_2min**, **Evenements**) et `results/excel/*.csv`
+  (BOM UTF-8, séparateur `;`, variante à virgule décimale). Les statistiques
+  incluent désormais l'IC 95 %.
+- Validation : lecture ZIP via .NET (9 entrées), XML des 9 parties bien formés,
+  et test synthétique avant/après coupure : 2 segments avant / 1 après,
+  2000 → 300 kbps joués, 11 500 → 350 kbps réseau, 1 switch et 1 rebuffer
+  après la coupure.
+
+`npm run build:client` ✓ (player `player-ChM15n6P.js`).
+

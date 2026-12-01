@@ -18,7 +18,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = join(ROOT, 'content', 'dash');
 
 // --- Paramètres du contenu (documentés dans JOURNAL.md) ---------------------
-const DURATION_S = 120;   // durée du média
+// Durée du média. 120 s par défaut (démo déployée). Pour l'évaluation avec
+// coupure à 2 min, générer un média plus long : CONTENT_DURATION_S=240 npm run content
+// → 2 min de régime nominal puis 2 min après le plafonnement du débit.
+const DURATION_S = Math.max(10, Number(process.env.CONTENT_DURATION_S ?? 120));
 const FPS = 30;           // images/s → GOP = 60 images = 2 s exactement
 const SEG_DUR = 2;        // durée de segment (CMAF chunk aligned)
 const AUDIO_KBPS = 128;

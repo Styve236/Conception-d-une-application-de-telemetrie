@@ -129,6 +129,13 @@ async function startPlayback(): Promise<void> {
       video: mpdUrl,
       baseUrl: currentBase,
     });
+    // Point d'accès réservé au banc d'essai : il injecte un marqueur
+    // « network_change » au moment exact où CDP modifie les conditions réseau.
+    // Le marqueur utilise l'horloge de la télémétrie, donc l'analyse avant/après
+    // coupure est alignée sur les événements du lecteur (pas sur l'horloge CDP).
+    // Aucune donnée n'est lue ni affichée pour un utilisateur normal.
+    (window as unknown as { __abrTelemetry?: TelemetryClient }).__abrTelemetry = telemetry;
+
     sessionPill.textContent = telemetry.id ? telemetry.id.slice(0, 8) : 'local';
     algoPill.textContent = algoName;
     basePill.textContent = baseLabel(currentBase);
