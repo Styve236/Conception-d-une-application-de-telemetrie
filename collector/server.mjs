@@ -22,7 +22,9 @@ import express from 'express';
 import multer from 'multer';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
-import { mkdirSync, rmSync, existsSync, readFileSync, cpSync } from 'node:fs';
+import {
+  mkdirSync, rmSync, existsSync, readFileSync, readdirSync, writeFileSync, cpSync,
+} from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transcodeToDash, ffmpegAvailable } from './transcode.mjs';
@@ -351,6 +353,9 @@ app.patch('/api/admin/videos/:id', requireAdmin, (req, res) => {
   db.prepare(`UPDATE videos SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
     .run(...keys.map((k) => fields[k]), Date.now(), id);
   broadcast({ kind: 'video', videoId: id, status: 'updated' });
+  // Le manifeste doit refléter le renommage/masquage : c'est lui qui servira
+  // à restaurer la ligne si la base est perdue mais les fichiers conservés.
+  writeVideoMetadata(id);
   const updated = db.prepare('SELECT * FROM videos WHERE id = ?').get(id);
   res.json({ ...videoToPublic(updated), hidden: !!updated.hidden });
 });
@@ -442,6 +447,17 @@ async function processVideo(video) {
       duration_sec: result.durationSec,
       renditions: JSON.stringify(result.renditions),
       size_bytes: result.sizeBytes,
+    });
+    // Manifeste auxiliaire : la table SQLite peut être recréée (nouveau
+    // conteneur, restauration, migration de plan) alors que les fichiers DASH
+    // sont intactes. Ce fichier permet de reconstruire la ligne avec le bon
+    // titre, le bon état de masquage et les bons rendus au prochain démarrage.
+    writeVideoMetadata(video.id, {
+      mpdFile: result.mpdFile,
+      posterFile: result.posterPath || null,
+      durationSec: result.durationSec,
+      renditions: result.renditions,
+      sizeBytes: result.sizeBytes,
     });
     broadcast({ kind: 'video', videoId: video.id, status: 'ready' });
     console.log(`[collector] vidéo prête : ${video.id} (${result.renditions.length} rendus, ${(result.sizeBytes / 1e6).toFixed(1)} Mo)`);
@@ -658,6 +674,188 @@ app.use((err, _req, res, _next) => {
   console.error('[collector] erreur :', err?.message ?? err);
   res.status(500).json({ error: 'erreur interne' });
 });
+
+// ============================================================================
+// Persistance — réconciliation au démarrage
+// ----------------------------------------------------------------------------
+// Deux sources de vérité coexistent : la table SQLite (métadonnées) et le
+// dossier `content/videos/<id>/` (fichiers DASH). Selon l'hébergement, l'une
+// peut survivre à l'autre après un arrêt/redeploy. Au boot on réconcilie :
+//   1. dossier DASH complet sans ligne SQLite → ligne recréée en `ready` ;
+//   2. ligne `processing` dont le transcodage était terminé → `ready` ;
+//   3. ligne `processing` orpheline avec le MP4 source encore présent → relance ;
+//   4. ligne `processing` orpheline sans source → `error` (visible par l'admin) ;
+//   5. ligne `ready` dont les fichiers ont disparu → `error` (donc retirée du
+//      catalogue public, qui ne montre que les vidéos `ready`).
+//
+// Un manifeste caché `<id>/.metadata.json` conserve titre, masquage et rendus :
+// la restauration est fidèle même si le titre avait été modifié via le CRUD.
+// Les fichiers « dot » ne sont pas servis par express.static (dotfiles ignorés).
+// ============================================================================
+const METADATA_FILE = '.metadata.json';
+
+/** Lit le manifeste d'une vidéo ; {} si absent (vidéos créées avant cette version). */
+function readVideoMetadata(dir) {
+  try {
+    return JSON.parse(readFileSync(join(dir, METADATA_FILE), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+/** Écrit/rafraîchit le manifeste à partir de la ligne SQLite courante. */
+function writeVideoMetadata(id, extra = {}) {
+  const row = db.prepare('SELECT * FROM videos WHERE id = ?').get(id);
+  const dir = join(VIDEOS_DIR, id);
+  if (!row || !existsSync(dir)) return;
+  const previous = readVideoMetadata(dir);
+  const meta = {
+    ...previous,
+    id,
+    title: row.title,
+    hidden: row.hidden ? 1 : 0,
+    originalName: row.original_name ?? null,
+    createdAt: row.created_at,
+    ...extra,
+  };
+  writeFileSync(join(dir, METADATA_FILE), JSON.stringify(meta, null, 2));
+}
+
+/** titre lisible par défaut quand ni SQLite ni manifeste ne sont disponibles. */
+function titleFromId(id) {
+  return id.replace(/-[a-f0-9]{6}$/i, '')
+    .split('-').filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ') || id;
+}
+
+/** Infos récupérables depuis un MPD FFmpeg (ISO/IEC 23009-1) sans ffprobe. */
+function parseMpdInfo(file) {
+  const xml = readFileSync(file, 'utf8');
+  const duration = /(?:mediaPresentationDuration|duration)\s*=\s*"PT([\d.]+)S"/.exec(xml)?.[1];
+  const renditions = [];
+  const seen = new Set();
+  for (const match of xml.matchAll(/<Representation\b([^>]*)>/g)) {
+    const attrs = match[1];
+    const bandwidth = Number(/bandwidth\s*=\s*"(\d+)"/.exec(attrs)?.[1]);
+    const height = Number(/height\s*=\s*"(\d+)"/.exec(attrs)?.[1]);
+    // Les Representation audio n'ont pas de hauteur → on ne garde que la vidéo.
+    if (!bandwidth || !height || seen.has(height)) continue;
+    seen.add(height);
+    renditions.push({ height, kbps: Math.round(bandwidth / 1000) });
+  }
+  renditions.sort((a, b) => a.height - b.height);
+  return {
+    durationSec: duration ? Number(duration) : null,
+    renditions,
+  };
+}
+
+function reconcileVideosOnBoot() {
+  let entries = [];
+  try {
+    entries = readdirSync(VIDEOS_DIR, { withFileTypes: true });
+  } catch {
+    return; // dossier pas encore créé : rien à réconcilier
+  }
+
+  const completeIds = new Set();
+  let restored = 0;
+  let repaired = 0;
+
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !SAFE_ID.test(entry.name)) continue;
+    const id = entry.name;
+    const dir = join(VIDEOS_DIR, id);
+    let files = [];
+    try { files = readdirSync(dir); } catch { continue; }
+    const mpdFile = files.find((f) => f.toLowerCase().endsWith('.mpd'));
+    if (!mpdFile) continue; // transcodage encore en cours : on ne touche pas
+
+    completeIds.add(id);
+    const meta = readVideoMetadata(dir);
+    const info = parseMpdInfo(join(dir, mpdFile));
+    const extra = {
+      mpdFile: meta.mpdFile || mpdFile,
+      posterFile: meta.posterFile ?? (files.includes('poster.jpg') ? 'poster.jpg' : null),
+      durationSec: Number(meta.durationSec) || info.durationSec || null,
+      renditions: Array.isArray(meta.renditions) && meta.renditions.length
+        ? meta.renditions : info.renditions,
+    };
+    const mpdPath = `/content/videos/${id}/${extra.mpdFile}`;
+    const posterPath = extra.posterFile ? `/content/videos/${id}/${extra.posterFile}` : null;
+    const row = db.prepare('SELECT * FROM videos WHERE id = ?').get(id);
+
+    if (!row) {
+      const createdAt = Number(meta.createdAt) || Date.now();
+      db.prepare(
+        `INSERT INTO videos
+           (id, title, status, progress, mpd_path, poster_path, duration_sec,
+            renditions, upload_path, original_name, hidden, created_at, updated_at)
+         VALUES (?, ?, 'ready', 1, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`
+      ).run(
+        id,
+        meta.title || titleFromId(id),
+        mpdPath,
+        posterPath,
+        extra.durationSec,
+        JSON.stringify(extra.renditions),
+        meta.originalName ?? null,
+        meta.hidden ? 1 : 0,
+        createdAt,
+        Date.now(),
+      );
+      // On écrit le manifeste dès la restauration : une seconde perte de la
+      // base ne doit pas dégrader le titre restauré en slug.
+      writeVideoMetadata(id, extra);
+      restored++;
+    } else {
+      if (row.status !== 'ready') {
+        const renditions = extra.renditions.length
+          ? extra.renditions
+          : (row.renditions ? JSON.parse(row.renditions) : []);
+        db.prepare(
+          `UPDATE videos SET status = 'ready', progress = 1, error = NULL,
+             mpd_path = ?, poster_path = ?, duration_sec = ?, renditions = ?, updated_at = ?
+           WHERE id = ?`
+        ).run(mpdPath, posterPath, extra.durationSec ?? row.duration_sec,
+          JSON.stringify(renditions), Date.now(), id);
+        repaired++;
+      }
+      // Les vidéos créées avant l'ajout du manifeste n'en ont pas : on le
+      // construit à partir de la ligne SQLite, sans écraser le titre choisi.
+      writeVideoMetadata(id, extra);
+    }
+  }
+
+  let requeued = 0;
+  let marked = 0;
+  for (const row of db.prepare(
+    "SELECT id, title, status, upload_path FROM videos WHERE status <> 'error'"
+  ).all()) {
+    if (completeIds.has(row.id)) continue;
+    if (row.status === 'processing' && row.upload_path && existsSync(row.upload_path)) {
+      // Arrêt pendant l'encodage : la source existe encore, on reprend le travail.
+      enqueueTranscode({ id: row.id, title: row.title, uploadPath: row.upload_path });
+      requeued++;
+      continue;
+    }
+    const message = row.status === 'processing'
+      ? 'transcodage interrompu par un redémarrage — source introuvable, ré-uploader la vidéo'
+      : 'fichiers DASH introuvables après redémarrage — ré-uploader la vidéo';
+    db.prepare("UPDATE videos SET status = 'error', error = ?, updated_at = ? WHERE id = ?")
+      .run(message, Date.now(), row.id);
+    marked++;
+  }
+
+  if (restored || repaired || requeued || marked) {
+    console.log(
+      `[collector] réconciliation vidéos : ${restored} restaurée(s), ${repaired} réparée(s), ` +
+      `${requeued} transcodage(s) relancé(s), ${marked} marquée(s) en erreur`,
+    );
+  }
+}
+reconcileVideosOnBoot();
 
 app.listen(PORT, () => {
   console.log(`[collector] API sur http://localhost:${PORT}/api — FFmpeg : ${ffmpegAvailable() ? 'OK' : 'INTROUVABLE'}`);

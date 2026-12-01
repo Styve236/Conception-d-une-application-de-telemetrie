@@ -31,7 +31,7 @@
 //   CUTOFF_LATENCY  latence imposee apres coupure (defaut 80 ms)
 //   OBSERVE_AFTER_MS duree d'observation apres la coupure (defaut 60000)
 // ============================================================================
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -284,17 +284,23 @@ async function main() {
   console.log(`[bench] ${names.length} scenario(s) x ${ALGOS.length} algo(s) x ${REPEATS} repetition(s)`);
   console.log(`[bench] base=${BASE_URL} video=${VIDEO_PATH} max=${effectiveMaxMs}ms buffer=${BUFFER}s`);
 
-  // Une coupure a 2 min n'est observable que si le media dure plus de 2 min.
-  const ladderFile = join(ROOT, 'content', 'dash', 'ladder.json');
-  if (lastChangeMs > 0 && existsSync(ladderFile)) {
+  // Une coupure a 2 min n'est observable que si LE MEDIA TESTE dure plus de
+  // 2 min. On interroge le catalogue (/api/videos) avec VIDEO_PATH : verifier
+  // ladder.json donnerait un faux avertissement quand on bench une autre video.
+  if (lastChangeMs > 0) {
     try {
-      const mediaSec = Number(JSON.parse(readFileSync(ladderFile, 'utf8')).durationSeconds);
-      if (Number.isFinite(mediaSec) && mediaSec * 1000 <= lastChangeMs) {
-        console.warn(`[bench] ATTENTION : le contenu dure ${mediaSec}s et la coupure est a ` +
-          `${lastChangeMs / 1000}s — la video se termine avant la coupure. ` +
-          'Regenerer avec CONTENT_DURATION_S=240 npm run content (voir README).');
+      const res = await fetch(`${BASE_URL}/api/videos`);
+      if (res.ok) {
+        const videos = await res.json();
+        const chosen = videos.find((v) => v.mpdPath === VIDEO_PATH);
+        const mediaSec = Number(chosen?.durationSec);
+        if (Number.isFinite(mediaSec) && mediaSec * 1000 <= lastChangeMs) {
+          console.warn(`[bench] ATTENTION : ${VIDEO_PATH} dure ${mediaSec}s et la coupure ` +
+            `est a ${lastChangeMs / 1000}s — la video se termine avant la coupure. ` +
+            'Regenerer avec CONTENT_DURATION_S=240 npm run content (voir README).');
+        }
       }
-    } catch { /* ladder.json illisible : simple avertissement */ }
+    } catch { /* catalogue indisponible : on ignore l'avertissement */ }
   }
 
   const browser = await launchBrowser();

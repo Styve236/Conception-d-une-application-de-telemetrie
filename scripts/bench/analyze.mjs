@@ -252,6 +252,19 @@ function main() {
     .map((c, i) => ({ rank: i + 1, scenario: c.scenario, algo: c.algo, qoe: c.metrics.qoe.mean }));
   writeFileSync(join(OUT_DIR, 'summary.json'), JSON.stringify(summary, null, 2));
 
+  // Analyse avant/après coupure, réutilisée par le rapport Markdown et le
+  // classeur Excel (les deux doivent afficher exactement les mêmes chiffres).
+  const cuts = runs.map(cutAnalysis).filter(Boolean);
+  const CUT_HEADER = [
+    'run_id', 'scenario', 'algorithme', 'coupure_ms', 'type_coupure',
+    'segments_avant', 'segments_apres',
+    'debit_joue_avant_kbps', 'debit_joue_apres_kbps',
+    'debit_reseau_avant_kbps', 'debit_reseau_apres_kbps',
+    'switches_apres', 'rebuffers_apres', 'rebuffer_apres_ms',
+    'qoe_avant', 'qoe_apres',
+  ];
+  const cutRows = cuts.map((c) => CUT_HEADER.map((k) => c[k] ?? null));
+
   // --- 4. Rapport Markdown ----------------------------------------------------
   const md = [];
   md.push("# Resultats du banc d'essai ABR");
@@ -281,6 +294,28 @@ function main() {
     md.push('');
   }
 
+  if (cuts.length) {
+    md.push('## Coupure_2min — avant / après changement réseau');
+    md.push('');
+    md.push('| Algo | Scénario | Coupure (ms) | Segments avant/après | Débit joué avant → après (kbps) | Débit réseau avant → après (kbps) | Switches après | Rebuffers après (ms) | QoE avant → après |');
+    md.push('|---|---|---:|---:|---:|---:|---:|---:|---:|');
+    for (const c of cuts) {
+      md.push(
+        `| ${c.algorithme} | ${c.scenario} | ${fmt(c.coupure_ms, 0)} |` +
+        ` ${c.segments_avant} / ${c.segments_apres} |` +
+        ` ${fmt(c.debit_joue_avant_kbps, 0)} → ${fmt(c.debit_joue_apres_kbps, 0)} |` +
+        ` ${fmt(c.debit_reseau_avant_kbps, 0)} → ${fmt(c.debit_reseau_apres_kbps, 0)} |` +
+        ` ${c.switches_apres} | ${c.rebuffers_apres} (${fmt(c.rebuffer_apres_ms, 0)}) |` +
+        ` ${fmt(c.qoe_avant)} → ${fmt(c.qoe_apres)} |`,
+      );
+    }
+    md.push('');
+    md.push('> L’instant de coupure provient de l’événement `network_change` injecté ' +
+      'dans la télémétrie par le banc CDP (horloge du lecteur). Les mêmes lignes ' +
+      'sont dans `excel/avant_apres_coupure.csv` et dans la feuille `Coupure_2min`.');
+    md.push('');
+  }
+
   md.push('## Classement global (par QoE moyenne)');
   md.push('');
   md.push('| Rang | Scenario | Algorithme | QoE |');
@@ -304,16 +339,6 @@ function main() {
   // Variante a virgule decimale pour les parametres regionaux francais.
   writeExcelCsv(join(excelDir, 'mesures_fr.csv'), MEASURE_HEADER, measures, true);
 
-  const cuts = runs.map(cutAnalysis).filter(Boolean);
-  const CUT_HEADER = [
-    'run_id', 'scenario', 'algorithme', 'coupure_ms', 'type_coupure',
-    'segments_avant', 'segments_apres',
-    'debit_joue_avant_kbps', 'debit_joue_apres_kbps',
-    'debit_reseau_avant_kbps', 'debit_reseau_apres_kbps',
-    'switches_apres', 'rebuffers_apres', 'rebuffer_apres_ms',
-    'qoe_avant', 'qoe_apres',
-  ];
-  const cutRows = cuts.map((c) => CUT_HEADER.map((k) => c[k] ?? null));
   writeExcelCsv(join(excelDir, 'avant_apres_coupure.csv'), CUT_HEADER, cutRows);
 
   // Statistiques en format long (une ligne par metrique) : pratique pour un

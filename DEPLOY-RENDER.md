@@ -134,24 +134,60 @@ recréé à chaque déploiement/redémarrage. Conséquences :
 - les vidéos uploadées et `telemetry.db` sont **perdus** au redéploiement ;
 - le flux de démo, lui, est dans l'image : il revient automatiquement.
 
-Pour conserver les données, passer au plan **Starter** (~7 $/mois) et ajouter un
-disque (~0,25 $/Go/mois) :
+**Aucun code ne peut rendre le disque du plan gratuit persistant.** La
+réconciliation décrite plus bas protège contre la perte d'une des deux sources
+(SQLite ou fichiers), mais pas contre la perte des deux : sur le plan gratuit,
+les vidéos déjà uploadées dans le conteneur éphémère ne peuvent pas être
+transférées automatiquement vers un disque payant. Il faudra les **ré-uploader**
+via l'admin après la migration.
 
-1. Service → **Settings** → **Disks** → **Add Disk** :
-   - Name : `abr-data` ; Mount Path : `/data` ; Size : 2 Go (ou plus).
-2. Ajouter deux variables d'environnement :
+### Migration explicite vers Starter + disque
+
+1. Render Dashboard → le service → **Settings** → **Plan** → **Starter**.
+2. **Disks** → **Add Disk** : Name `abr-data`, Mount Path `/data`, Size 2 Go
+   (ou plus). Le disque est attaché au service ; il survit aux redéploiements.
+3. **Environment** → ajouter/remplacer :
    - `CONTENT_DIR=/data/content`
    - `DATA_DIR=/data/db`
-3. Redéployer.
+   - `MAX_UPLOAD_MB=95` (limite de l'edge Render).
+4. **Manual Deploy → Deploy latest commit** (ou `git push`).
+5. Vérifier :
+
+   ```bash
+   curl -s https://SERVICE.onrender.com/api/health
+   # {"ok":true,...,"contentDir":"/data/content"}
+   ```
+
+   Le champ `contentDir` doit être `/data/content`. S'il vaut `content`, la
+   variable n'a pas été prise en compte et les données resteront éphémères.
 
 Au premier démarrage avec un `CONTENT_DIR` personnalisé, le collecteur **copie
 la démo embarquée** de l'image vers le disque (`server.mjs`, § « démo copiée »),
 puis les uploads et la base vivent dans `/data`.
 
-Le bloc correspondant est déjà écrit (commenté) dans `render.yaml` (il suffit
-de le décommenter et de passer `plan: starter`). Mieux : le fichier
-**`render.starter.yaml`** applique directement toute cette configuration en un
-seul Blueprint (§ 2, option A2).
+Mieux : le fichier **`render.starter.yaml`** applique plan, disque et variables
+en un seul Blueprint (§ 2, option A2). Créer un **nouveau** service depuis ce
+Blueprint ne récupère pas les fichiers de l'ancien conteneur gratuit : là aussi,
+ré-uploader les vidéos.
+
+### Réconciliation automatique au démarrage
+
+`collector/server.mjs` compare au boot la table `videos` et le dossier
+`/data/content/videos/` :
+
+| État détecté | Action au démarrage |
+|---|---|
+| Dossier DASH complet, ligne SQLite absente | ligne recréée en `ready` (titre, masquage, durée et rendus relus depuis le manifeste caché `.metadata.json`, ou déduits du MPD) |
+| Ligne `processing` alors que `stream.mpd` existe | passée en `ready` (transcodage terminé juste avant un arrêt) |
+| Ligne `processing`, MP4 source encore présent | transcodage automatiquement relancé |
+| Ligne `processing`, plus de source ni de sortie | passée en `error` avec message explicite dans l'admin |
+| Ligne `ready` dont les fichiers ont disparu | passée en `error`, donc **retirée du catalogue public** (plus de lien mort) |
+
+La réconciliation affiche un récapitulatif dans les logs :
+`[collector] réconciliation vidéos : ...`. Le renommage et le masquage faits via
+l'admin sont enregistrés dans `.metadata.json`, donc conservés même si la base
+doit être recréée. Ce fichier est un « dot file » : il n'est pas servi
+publiquement par `/content`.
 
 > Ordre de grandeur : chaque vidéo transcodée occupe **2 à 6 fois** la taille du
 > MP4 source (5 rendus + audio). Prévoir le disque en conséquence.
@@ -197,7 +233,8 @@ Remplacer `SERVICE` par le nom du service :
 
 ```bash
 curl -s https://SERVICE.onrender.com/api/health
-# {"ok":true,"ffmpeg":true,"videosReady":1,"contentDir":"..."}
+# {"ok":true,"ffmpeg":true,"videosReady":1,"contentDir":"/data/content"}
+# contentDir DOIT valoir /data/content sur une installation persistante.
 
 curl -sI https://SERVICE.onrender.com/app/ | head -3
 # HTTP/2 200
@@ -280,7 +317,9 @@ premier démarrage.
 | « API `/api/videos` injoignable » au premier accès | réveil du plan gratuit (~30-60 s) | le catalogue retente automatiquement 3× et propose **Réessayer** ; si le problème se répète, passer en Starter (§ 6) |
 | Upload refusé `413` | corps > limite edge | compresser le MP4 ou passer par un plan sans proxy limité |
 | Upload accepté puis `error` | FFmpeg tué (RAM/CPU du plan gratuit) | réduire la durée/résolution, ou plan Starter |
-| Vidéos disparues après redéploiement | disque éphémère | ajouter un disque persistant (§ 5) |
+| Vidéos disparues après redéploiement | plan gratuit : disque éphémère (les deux sources sont perdues) | passer en Starter + disque `/data` (§ 5), puis **ré-uploader** : la réconciliation ne peut pas recréer des fichiers supprimés |
+| Vidéo absente du catalogue mais présente dans l'admin | ligne passée en `error` (fichiers manquants) ou `hidden=1` | vérifier l'erreur dans l'admin ; ré-uploader ou rendre visible via *Update* |
+| Log `[collector] réconciliation vidéos : ... N marquée(s) en erreur` | arrêt pendant un transcodage ou fichiers manquants | lire l'erreur de chaque vidéo dans l'admin ; relancer l'upload si la source a disparu |
 | `ADMIN_PASSWORD` par défaut | variable non définie | la définir dans **Environment** puis redéployer |
 
 Logs en direct : Dashboard → service → **Logs**. Les messages utiles sont
@@ -297,6 +336,10 @@ préfixés `[collector]` (transcodage, démo copiée, erreurs).
 - Les données du disque persistant ne sont pas modifiées par un redéploiement du
   code ; une **migration SQLite** (ajout de colonne `hidden`) est appliquée au
   démarrage et tolère une base déjà à jour.
+- Au démarrage, la **réconciliation** (§ 5) restaure les lignes manquantes à
+  partir des fichiers DASH et corrige les statuts interrompus. Sur le plan
+  gratuit, elle ne peut pas compenser un disque éphémère : les vidéos de
+  l'ancien conteneur doivent être ré-uploadées après migration vers `/data`.
 
 ---
 

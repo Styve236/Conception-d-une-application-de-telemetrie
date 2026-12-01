@@ -496,3 +496,52 @@ celui de la télémétrie, donc l'analyse avant/après est alignée sur les
 
 `npm run build:client` ✓ (player `player-ChM15n6P.js`).
 
+---
+
+## 2026-12-01 — Persistance des vidéos : réconciliation au démarrage
+
+### Demande
+
+L'utilisateur veut que les vidéos ne disparaissent pas quand le serveur
+Render s'endort puis redémarre.
+
+### Constat important
+
+Le **plan gratuit Render n'a pas de disque persistant** : le conteneur est
+recréé, donc `content/` et `collector/data/` repartent de l'image. Aucun code ne
+peut rendre ce disque persistant ; la configuration `render.starter.yaml`
+(plan Starter + disque `/data`, `CONTENT_DIR=/data/content`, `DATA_DIR=/data/db`)
+est la seule solution réelle. Les vidéos déjà uploadées dans l'ancien conteneur
+devront être ré-uploadées après la migration.
+
+### Correctif livré
+
+`collector/server.mjs` réconcilie désormais au boot les deux sources de vérité
+(table `videos` et dossier `<CONTENT_DIR>/videos/`) :
+
+- restauration d'une ligne `ready` quand le dossier DASH complet existe mais
+  que SQLite a été recréé ;
+- réparation d'un statut `processing` dont `stream.mpd` est déjà produit ;
+- relance du transcodage si la source MP4 est encore présente ;
+- passage en `error` (donc retrait du catalogue public) si les fichiers ou la
+  source ont disparu, avec un message lisible dans l'admin ;
+- manifeste caché `<id>/.metadata.json` écrit à la fin du transcodage et mis à
+  jour à chaque `PATCH` : titre, `hidden`, durée et rendus survivent à une
+  recréation de la base. Les « dot files » ne sont pas servis par
+  `express.static`.
+
+À défaut de manifeste (vidéos créées avant cette version), la durée et les
+rendus sont déduits du MPD (regex sur `Representation/@bandwidth` et
+`@height`, `Period/@duration` en ISO 8601) et le titre du slug.
+
+### Validation
+
+Test isolé sur un second port avec un `CONTENT_DIR`/`DATA_DIR` temporaires :
+vidéo sans ligne SQL restaurée (123 s, 2 rendus), vidéo masquée restaurée avec
+son titre personnalisé (absente du catalogue public mais présente en SQLite),
+`processing` terminé repassé en `ready`, `processing` orphelin et `ready` sans
+fichiers passés en `error`. `/api/health` confirme `contentDir`.
+
+`DEPLOY-RENDER.md` § 5 décrit la migration Starter + disque et rappelle que les
+anciens uploads doivent être ré-ajoutés.
+
