@@ -29,6 +29,7 @@
 //   CUTOFF_AT_MS    instant de la coupure des scenarios *_120 (defaut 120000 = 2 min)
 //   CUTOFF_KBPS     debit impose apres coupure « cap » (defaut 300 = rendu 240p)
 //   CUTOFF_LATENCY  latence imposee apres coupure (defaut 80 ms)
+//   OBSERVE_AFTER_MS duree d'observation apres la coupure (defaut 60000)
 // ============================================================================
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -59,6 +60,10 @@ const WITH_BASELINE = process.env.BENCH_BASELINE === '1';
 const CUTOFF_AT_MS = Math.max(1000, Number(process.env.CUTOFF_AT_MS ?? 120_000));
 const CUTOFF_KBPS = Math.max(1, Number(process.env.CUTOFF_KBPS ?? 300));
 const CUTOFF_LATENCY = Math.max(0, Number(process.env.CUTOFF_LATENCY ?? 80));
+// Apres la coupure, le lecteur consomme d'abord le buffer deja telecharge
+// (~30 s avec BUFFER=30) avant de demander un nouveau segment. Il faut donc
+// observer au moins une minute pour voir l'ABR redescendre en qualite.
+const OBSERVE_AFTER_MS = Math.max(5000, Number(process.env.OBSERVE_AFTER_MS ?? 60_000));
 /** Conditions appliquees apres la coupure : debit plafonne, pas coupure totale. */
 const cappedConditions = () => network(CUTOFF_KBPS, CUTOFF_LATENCY);
 
@@ -267,11 +272,11 @@ async function main() {
   }
 
   // Un scenario a coupure planifiee (2 min) est inutile si MAX_MS s'arrete a
-  // 30 s : on prolonge automatiquement la lecture de 30 s apres le dernier
-  // changement afin d'observer l'adaptation du lecteur.
+  // 30 s : on prolonge automatiquement la lecture pour observer l'adaptation
+  // apres consommation du buffer (60 s par defaut, cf. OBSERVE_AFTER_MS).
   const lastChangeMs = Math.max(0, ...names.flatMap((n) =>
     (SCENARIOS[n].changes ?? []).map((c) => c.atMs)));
-  const effectiveMaxMs = Math.max(MAX_MS, lastChangeMs + 30_000);
+  const effectiveMaxMs = Math.max(MAX_MS, lastChangeMs + OBSERVE_AFTER_MS);
   if (effectiveMaxMs > MAX_MS) {
     console.warn(`[bench] MAX_MS=${MAX_MS}ms trop court pour la coupure a ` +
       `${lastChangeMs}ms — prolongement automatique a ${effectiveMaxMs}ms`);

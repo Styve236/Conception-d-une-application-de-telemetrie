@@ -466,8 +466,11 @@ Deux scénarios complémentaires ajoutés à `scripts/bench/run-scenarios.mjs` :
 - `blackout_120` : à 2 min, `offline()` — mesure de la consommation du buffer
   puis du rebuffering.
 
-`MAX_MS` est prolongé automatiquement à `CUTOFF_AT_MS + 30 000` pour que la
-coupure soit dans la fenêtre d'observation. Un avertissement est affiché si le
+`MAX_MS` est prolongé automatiquement à `CUTOFF_AT_MS + OBSERVE_AFTER_MS`
+(60 000 ms par défaut) pour que la coupure soit dans la fenêtre d'observation.
+Un premier essai avec seulement 30 s après la coupure a montré que le lecteur
+consomme d'abord son buffer : aucun nouveau segment n'était téléchargé, donc
+aucune adaptation visible. Un avertissement est affiché si le
 média (120 s par défaut) se termine avant la coupure ; `CONTENT_DURATION_S=240
 npm run content` permet de générer un média de 4 min.
 

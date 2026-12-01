@@ -47,6 +47,7 @@ Variables utiles :
 | `CUTOFF_AT_MS` | `120000` | instant de la coupure des scénarios `*_120` (2 min) |
 | `CUTOFF_KBPS` | `300` | débit imposé après coupure (rendu 240p) |
 | `CUTOFF_LATENCY` | `80` | latence imposée après coupure (ms) |
+| `OBSERVE_AFTER_MS` | `60000` | durée d'observation après la coupure |
 
 Scénarios disponibles : `stable_low`, `stable_mid`, `stable_high`, `drop`,
 `oscillation`, `loss_1`, `loss_5`, `latence_200`, `dropout`, `cut_120`,
@@ -77,14 +78,18 @@ Deux scénarios dédiés sont fournis :
 CONTENT_DURATION_S=240 npm run content
 
 # Campagne de coupure : 2 scénarios × 4 algorithmes × 5 répétitions
-SCENARIOS=cut_120,blackout_120 REPEATS=5 npm run bench
+# BUFFER=10 réduit le buffer initial : l'adaptation apparaît plus vite après la coupure.
+SCENARIOS=cut_120,blackout_120 REPEATS=5 BUFFER=10 npm run bench
 npm run analyze
 ```
 
 Points importants :
 
-- `MAX_MS` est **prolongé automatiquement** à `120000 + 30000 = 150000 ms`
-  pour ces scénarios (sinon la lecture s'arrêterait avant la coupure).
+- `MAX_MS` est **prolongé automatiquement** à `120000 + 60000 = 180000 ms`
+  pour ces scénarios (`OBSERVE_AFTER_MS`). Sans cela, la lecture s'arrêterait
+  avant la coupure. Après la coupure, le lecteur consomme d'abord son buffer
+  (~30 s avec `BUFFER=30`) : il faut observer au moins une minute pour voir
+  l'ABR redescendre en qualité.
 - Le banc injecte un événement `network_change` dans la télémétrie au moment
   exact du changement CDP. L'analyse avant/après utilise donc l'horloge du
   lecteur, pas celle du banc.

@@ -81,6 +81,16 @@ selectBase.value = baseChoices.some((c) => c.value === env.baseUrl)
   : baseChoices[0].value;
 
 const selectBuffer = $('select-buffer') as HTMLSelectElement;
+// Le banc peut imposer un objectif de buffer arbitraire (ex. 10 s pour voir
+// plus vite l'adaptation apres une coupure). Ajoutez l'option si elle n'existe
+// pas, sinon `select.value = '10'` resterait vide et Number('') vaudrait 0.
+const bufferParam = new URLSearchParams(location.search).get('buffer');
+if (bufferParam && !Array.from(selectBuffer.options).some((o) => o.value === bufferParam)) {
+  const opt = document.createElement('option');
+  opt.value = bufferParam;
+  opt.textContent = `${bufferParam} s (impose)`;
+  selectBuffer.appendChild(opt);
+}
 selectBuffer.value = String(env.targetBuffer);
 $('stat-buf-target').textContent = String(env.targetBuffer);
 
