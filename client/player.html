@@ -17,10 +17,11 @@
       </a>
       <div class="navbar-text d-flex flex-wrap gap-2 small">
         <span class="badge text-bg-secondary" id="video-title">vidéo : —</span>
-        <span class="badge text-bg-secondary">session <span class="text-info" id="session-id">—</span></span>
-        <span class="badge text-bg-secondary">algorithme <span class="text-info" id="pill-algo">—</span></span>
-        <span class="badge text-bg-secondary">base <span class="text-info" id="pill-base">—</span></span>
-        <span class="badge text-bg-secondary">réseau <span class="text-info" id="pill-net">—</span></span>
+        <!-- Détails techniques réservés à l'administrateur connecté. -->
+        <span class="badge text-bg-secondary admin-only">session <span class="text-info" id="session-id">—</span></span>
+        <span class="badge text-bg-secondary admin-only">algorithme <span class="text-info" id="pill-algo">—</span></span>
+        <span class="badge text-bg-secondary admin-only">base <span class="text-info" id="pill-base">—</span></span>
+        <span class="badge text-bg-secondary admin-only">réseau <span class="text-info" id="pill-net">—</span></span>
       </div>
     </div>
   </nav>
@@ -29,7 +30,7 @@
     <div class="row g-3">
 
       <!-- ================= Colonne principale : vidéo + statistiques ========= -->
-      <div class="col-xl-8">
+      <div class="col-xl-8" id="player-col">
 
         <div class="ratio ratio-16x9 border rounded overflow-hidden bg-black">
           <video id="video" controls playsinline preload="none"></video>
@@ -42,15 +43,16 @@
           <button id="btn-stop" type="button" class="btn btn-outline-secondary d-flex align-items-center gap-1">
             <i class="bi bi-stop-fill"></i> Arrêter
           </button>
-          <div>
+          <!-- Réglages de test réservés à l'administrateur connecté. -->
+          <div class="admin-only">
             <label class="form-label mb-0" for="select-algo">Algorithme ABR</label>
             <select id="select-algo" class="form-select form-select-sm"></select>
           </div>
-          <div>
+          <div class="admin-only">
             <label class="form-label mb-0" for="select-base">Serveur / protocole</label>
             <select id="select-base" class="form-select form-select-sm"></select>
           </div>
-          <div>
+          <div class="admin-only">
             <label class="form-label mb-0" for="select-buffer">Objectif buffer (s)</label>
             <select id="select-buffer" class="form-select form-select-sm">
               <option>15</option><option selected>30</option><option>60</option>
@@ -59,7 +61,7 @@
         </div>
 
         <!-- Statistiques : grille proportionnelle Bootstrap -->
-        <div class="row g-2 mb-3">
+        <div class="row g-2 mb-3 admin-only">
           <div class="col-6 col-md-4 col-xl-3">
             <div class="card h-100"><div class="card-body py-2">
               <div class="stat-k">Débit estimé</div>
@@ -121,7 +123,7 @@
           </div>
         </div>
 
-        <div class="card mb-3">
+        <div class="card mb-3 admin-only">
           <div class="card-header d-flex align-items-center gap-2">
             <i class="bi bi-graph-up-arrow"></i> Débit estimé vs débit joué (kbps)
           </div>
@@ -130,7 +132,7 @@
           </div>
         </div>
 
-        <div class="card mb-3">
+        <div class="card mb-3 admin-only">
           <div class="card-header d-flex align-items-center gap-2">
             <i class="bi bi-bar-chart-steps"></i> Niveau de buffer (s)
           </div>
@@ -141,7 +143,7 @@
       </div>
 
       <!-- ================= Colonne latérale : journal + liens ================= -->
-      <div class="col-xl-4">
+      <div class="col-xl-4 admin-only">
         <div class="card mb-3">
           <div class="card-header d-flex align-items-center gap-2">
             <i class="bi bi-terminal"></i> Journal d'événements

@@ -59,3 +59,18 @@
 canvas.chart-canvas {
   max-height: 14rem;
 }
+
+/* --- Visibilité public / administrateur --------------------------------------
+   Le visiteur non connecté ne voit que la vidéo et les contrôles de lecture.
+   Les mesures, graphiques, sélecteurs de test et le journal sont réservés à
+   l'administrateur authentifié (classe `is-admin` posée après vérification de
+   la session côté collecteur). */
+body:not(.is-admin) .admin-only {
+  display: none !important;
+}
+
+/* En mode public, la vidéo occupe toute la largeur disponible. */
+body:not(.is-admin) #player-col {
+  flex: 0 0 100%;
+  max-width: 100%;
+}

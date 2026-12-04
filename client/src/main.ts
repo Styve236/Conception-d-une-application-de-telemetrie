@@ -1,7 +1,9 @@
 // ============================================================================
-// Page lecteur — câble l'UI au moteur de streaming :
-//   sélection d'algorithme/protocole, lecture, statistiques temps réel,
-//   graphiques, journal d'événements, télémétrie.
+// Page lecteur — câble l'UI au moteur de streaming.
+// Le public ne voit que la vidéo et les contrôles de lecture ; les mesures,
+// graphiques, sélecteurs de test et le journal sont réservés à l'admin
+// authentifié (session vérifiée auprès du collecteur). La télémétrie continue
+// d'être collectée pour tout le monde et le banc d'essai (?auto=1) reste actif.
 // ============================================================================
 // Styles : Bootstrap + Bootstrap Icons (paquets npm) + compléments séparés.
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -25,6 +27,27 @@ const logEl = $('log');
 const sessionPill = $('session-id');
 const algoPill = $('pill-algo');
 const basePill = $('pill-base');
+
+// --- Mode administrateur ------------------------------------------------------
+// Le HTML masque déjà les éléments `.admin-only` par défaut. On confirme la
+// session admin via le cookie HttpOnly (jamais lisible en JS) : le collecteur
+// répond 200 si elle est valide, 401 sinon. Aucune mesure n'est donc affichée
+// sans authentification. La requête est lancée tôt pour que le dévoilement des
+// panneaux soit prêt avant le démarrage des statistiques.
+let adminMode = false;
+const adminReady = (async (): Promise<boolean> => {
+  try {
+    const res = await fetch('/api/admin/status', {
+      credentials: 'include',
+      cache: 'no-store',
+    });
+    adminMode = res.ok;
+  } catch {
+    adminMode = false;
+  }
+  document.body.classList.toggle('is-admin', adminMode);
+  return adminMode;
+})();
 
 // --- Journal d'événements (UI) ------------------------------------------------
 function uiLog(message: string, level: 'info' | 'warn' | 'err' = 'info'): void {
@@ -173,8 +196,8 @@ async function startPlayback(): Promise<void> {
       uiLog(`Autoplay refusé (${e instanceof Error ? e.message : e}) — clique ▶ sur la vidéo`, 'warn');
     }
 
-    // 4. Rafraîchissement périodique des statistiques
-    startStatsLoop();
+    // 4. Rafraîchissement périodique des statistiques (admin uniquement)
+    if (await adminReady) startStatsLoop();
   } catch (e) {
     uiLog(`Échec du démarrage : ${e instanceof Error ? e.message : String(e)}`, 'err');
     btnPlay.disabled = false;
