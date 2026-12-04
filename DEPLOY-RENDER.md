@@ -2,7 +2,7 @@
 
 > **Guide principal.** `DEPLOY.md` (Oracle Cloud + nginx) reste une alternative
 > « VM complète » pour les tests HTTP/3 ; le déploiement retenu pour la
-> démonstration au professeur est **Render**, décrit ici.
+> démonstration est **Render**, décrit ici.
 
 ## 0. Ce qui est déployé
 
@@ -216,7 +216,7 @@ pas transférées automatiquement vers Render.
 |---|---|
 | URL toujours chaude (pas de réveil ~30-60 s) | Plan **Starter** : les services payants ne s'endorment pas |
 | Uploads et SQLite conservés | Disque `/data` + `CONTENT_DIR=/data/content`, `DATA_DIR=/data/db` |
-| Transcodage sans OOM | `TRANSCODE_MAX_HEIGHT=720` ; `ultrafast` sur Free, `veryfast` sur Starter (1080p seulement sur Standard, cf. `AMELIORATIONS.md`) |
+| Transcodage sans OOM | `TRANSCODE_MAX_HEIGHT=720` ; `ultrafast` sur Free, `veryfast` sur Starter (1080p seulement sur Standard) |
 | Bande passante/latence maîtrisées | Laisser le proxy Render faire le TLS/h2 ; ne pas ajouter nginx dans l'image |
 | Diagnostic | `/api/health` + onglet **Logs** ; redéploiement = rollback en un clic |
 | Mesures ABR reproductibles | Banc local `npm run bench` (CDP) puis `npm run analyze` — voir `scripts/bench/README.md` ; le même harnais accepte `BASE_URL=https://SERVICE.onrender.com` pour une mesure bout en bout |
@@ -353,4 +353,4 @@ préfixés `[collector]` (transcodage, démo copiée, erreurs).
 
 Préciser dans le rapport que **HTTP/3 n'est pas servi par Render** et que les
 mesures h3 de référence ont été réalisées sur la stack nginx locale/Oracle
-(`DEPLOY.md`, `JOURNAL.md`).
+(`DEPLOY.md`).

@@ -17,7 +17,7 @@ import { resolveFFmpeg } from './ffmpeg-path.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT_DIR = join(ROOT, 'content', 'dash');
 
-// --- Paramètres du contenu (documentés dans JOURNAL.md) ---------------------
+// --- Paramètres du contenu --------------------------------------------------
 // Durée du média. 120 s par défaut (démo déployée). Pour l'évaluation avec
 // coupure à 2 min, générer un média plus long : CONTENT_DURATION_S=240 npm run content
 // → 2 min de régime nominal puis 2 min après le plafonnement du débit.

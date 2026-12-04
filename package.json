@@ -17,7 +17,6 @@
     "stack:prod:down": "docker compose -f nginx/docker-compose.prod.yml down",
     "bench": "node scripts/bench/run-scenarios.mjs",
     "analyze": "node scripts/bench/analyze.mjs",
-    "serve": "node scripts/serve.mjs",
     "traffic": "node scripts/tail-traffic.mjs"
   },
   "devDependencies": {

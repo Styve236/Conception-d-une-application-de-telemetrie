@@ -3,7 +3,7 @@
 // ----------------------------------------------------------------------------
 // Pourquoi ce module ? `tc netem` est Linux-only ; sous Windows on émule le
 // réseau avec `Network.emulateNetworkConditions` (CDP), exactement comme dans
-// le banc décrit dans JOURNAL.md. Node 22+ expose `WebSocket` nativement :
+// le banc d'essai. Node 22+ expose `WebSocket` nativement :
 // aucun paquet supplementaire (playwright/puppeteer) n'est necessaire.
 //
 // Protocole : on ouvre un WebSocket sur l'endpoint browser de DevTools, on

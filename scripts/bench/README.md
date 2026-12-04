@@ -137,7 +137,7 @@ de dash.js (strategie par defaut) — aucune strategie du projet n'est utilisée
 ## 5. Limites à documenter dans le rapport
 
 - La perte de paquets est émulée par CDP (`packetLossPercentage`) côté client,
-  pas au niveau IP (`tc netem`) — cf. `JOURNAL.md`.
+  pas au niveau IP (`tc netem`).
 - Les scénarios `drop`/`oscillation`/`dropout` changent les conditions à des
   instants fixes (8 s, 5 s, 10 s…) : reproductible, mais pas aléatoire.
 - `MAX_MS` tronque la lecture : la session est tout de même clôturée par le

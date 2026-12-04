@@ -172,8 +172,8 @@ const app = express();
 // X-Forwarded-For (anti force-brute) et req.secure X-Forwarded-Proto (cookie
 // Secure en HTTPS).
 app.set('trust proxy', true);
-// Les beacons arrivent en text/plain (contournement CORS du sendBeacon,
-// cf. JOURNAL.md) : on parse en JSON ces corps-là, mais PAS le multipart
+// Les beacons arrivent en text/plain (contournement CORS du sendBeacon) :
+// on parse en JSON ces corps-là, mais pas le multipart
 // des uploads (géré par multer juste après).
 app.use(express.json({
   type: (req) => {

@@ -34,10 +34,8 @@ transcodage serveur (MP4 → DASH), serveur **nginx** HTTP/1.1 + HTTP/2 + HTTP/3
   (Playwright + CDP).
 - `Dockerfile` + `render.yaml` — image **mono-service** pour Render : le collecteur
   sert l'API, la PWA et le contenu DASH (TLS/HTTP-2 terminés par l'edge).
-- `JOURNAL.md` — journal de projet (choix, commandes, résultats chiffrés).
-- `DEPLOY-RENDER.md` — **guide de déploiement principal** (Render, URL HTTPS).
+- `DEPLOY-RENDER.md` — guide de déploiement principal (Render, URL HTTPS).
 - `DEPLOY.md` — alternative « VM complète » Oracle Cloud + nginx (HTTP/3).
-- `AMELIORATIONS.md` — améliorations proposées, priorisées.
 
 ## Démarrage rapide
 

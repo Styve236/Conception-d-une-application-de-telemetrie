@@ -13,7 +13,7 @@
 //                             separateur « ; » et variante decimal « , »)
 //
 // Les donnees brutes sont conservees : toute statistique peut etre recalculee
-// avec d'autres poids QoE (cf. AMELIORATIONS.md, priorite 1.2).
+// avec d'autres poids QoE si necessaire.
 // ============================================================================
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
